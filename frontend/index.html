@@ -837,7 +837,7 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
               return <section key={c.id} className="bg-white border border-line rounded-xl p-5">
                 <div className="flex items-start justify-between gap-3"><div><h2 className="flex items-center gap-2 font-semibold"><span className="w-2 h-2 rounded-full" style={{background:c.color}}/>{c.name}</h2><p className="mt-2 text-xs text-muted">목표 {shortDate(c.end)} · 총 {nf(total)}분 · 기본 단원</p></div><div className="flex"><IconButton icon={Edit} label={`${c.name} 수정`} onClick={()=>setModal({type:'curriculum',edit:c})}/><IconButton icon={Trash2} label={`${c.name} 삭제`} onClick={()=>setModal({type:'deleteCourse',id:c.id})}/></div></div>
                 <div className="divide-y divide-line mt-4">
-                  {tasks.map(t=><div key={t.id} className="flex items-center gap-3 py-3"><div className="w-8 h-8 rounded-lg bg-paper flex items-center justify-center text-muted"><List className="w-4 h-4" aria-hidden="true"/></div><div className="min-w-0 flex-1"><div className="text-xs font-medium">{t.title}</div><div className="mt-1 text-[10px] text-muted">총 {t.total}분 · 한 번에 {t.chunk}분 · 미배치 {remaining(data,t.id)}분{t.pre?` · 선행: ${data.tasks.find(x=>x.id===t.pre)?.title||'없음'}`:''}</div></div><IconButton icon={Edit} label={`${t.title} 수정`} onClick={()=>setModal({type:'task',edit:t})}/></div>)}
+                  {tasks.map(t=><div key={t.id} className="flex items-center gap-3 py-3"><div className="w-8 h-8 rounded-lg bg-paper flex items-center justify-center text-muted"><List className="w-4 h-4" aria-hidden="true"/></div><div className="min-w-0 flex-1"><div className="text-xs font-medium">{t.title}</div><div className="mt-1 text-[10px] text-muted">총 {t.total}분 · 한 번에 {t.chunk}분 · 미배치 {remaining(data,t.id)}분{t.pre?` · 선행: ${data.tasks.find(x=>x.id===t.pre)?.title||'없음'}`:''}</div></div><IconButton icon={Calendar} label={`${t.title} 배치`} onClick={()=>mutate(d=>{const dur=Math.min(t.chunk,remaining(d,t.id));if(dur<10)throw new Error('배치할 미배치 분량이 없어요.');if(!place(d,t.id,dur,today))throw new Error('가능한 빈 시간을 찾지 못했어요.');},'다음 빈 시간에 배치했어요.')}/><IconButton icon={Edit} label={`${t.title} 수정`} onClick={()=>setModal({type:'task',edit:t})}/><IconButton icon={Trash2} label={`${t.title} 삭제`} onClick={()=>setModal({type:'deleteTask',id:t.id})}/></div>)}
                   {!tasks.length&&<p className="py-4 text-xs text-muted">학습을 추가하면 시간표에 자동으로 배치돼요.</p>}
                 </div>
                 <button type="button" className="text-xs text-brand mt-3 flex items-center gap-1 hover:underline" onClick={()=>setModal({type:'task',cur:c.id})}><Plus className="w-3.5 h-3.5" aria-hidden="true"/>학습 추가</button>
@@ -994,6 +994,7 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
             <div className="border-t border-line pt-4 flex gap-2 flex-wrap">
               <Button icon={slot.pinned?Unlock:Lock} onClick={()=>mutate(d=>{d.slots.find(s=>s.id===slot.id).pinned=!slot.pinned;},slot.pinned?'시간 고정을 해제했어요.':'자동 배치에서 보호하는 일정이에요.',true)}>{slot.pinned?'고정 해제':'시간 고정'}</Button>
               <Button icon={Calendar} onClick={()=>setMove(!move)}>일정 이동</Button>
+              <Button onClick={()=>moveSlot(slot.id,addDays(slot.day>today?slot.day:today,1),slot.start)}>내일로 옮기기</Button>
               <Button onClick={()=>mutate(d=>{
                 if(d.session?.slotId===slot.id)throw new Error('진행 중인 타이머를 먼저 종료해 주세요.');
                 const s=d.slots.find(z=>z.id===slot.id);s.status='CANCELLED';s.cancelReason='USER_PASS';
@@ -1093,9 +1094,18 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
           <ol className="divide-y divide-line">{POLICIES.map(([title,text],i)=><li key={title} className="py-3"><h3 className="text-xs font-semibold">{i+1}. {title}</h3><p className="text-xs text-muted leading-6 mt-1">{text}</p></li>)}</ol>
         </Modal>;
         if(modal.type==='backup')return <Modal {...shared} title="내 학습 데이터 관리" description="이 브라우저에만 저장돼요. 중요한 기록은 정기적으로 백업하세요.">
-          <div className="space-y-3"><Button className="w-full" icon={Download} onClick={download}>JSON 백업 내보내기</Button><Button className="w-full" icon={Upload} onClick={()=>fileRef.current?.click()}>백업 파일 가져오기</Button><p className="text-[11px] text-muted leading-6">현재 React 화면에서 내보낸 스키마 21 백업을 지원합니다. 첨부된 이전 프로토타입의 v4 데이터는 별도 이관이 필요합니다.</p></div>
+          <div className="space-y-3"><Button className="w-full" icon={Download} onClick={download}>JSON 백업 내보내기</Button><Button className="w-full" icon={Upload} onClick={()=>fileRef.current?.click()}>백업 파일 가져오기</Button><Button className="w-full !text-red-700" icon={Trash2} onClick={()=>setModal({type:'reset'})}>모든 데이터 초기화</Button><p className="text-[11px] text-muted leading-6">현재 React 화면에서 내보낸 스키마 21 백업을 지원합니다. 첨부된 이전 프로토타입의 v4 데이터는 별도 이관이 필요합니다.</p></div>
         </Modal>;
         if(modal.type==='import')return <Modal {...shared} title="백업 파일을 가져올까요?" description="현재 데이터가 파일 내용으로 교체됩니다. 직전 작업 되돌리기로 복원할 수 있어요."><div className="text-xs text-muted mb-5">커리큘럼 {modal.parsed.curricula.length}개 · 학습 {modal.parsed.tasks.length}개 · 일정 {modal.parsed.slots.length}개</div><Button primary className="w-full" onClick={()=>{setUndo(clone(data));setData({...modal.parsed,session:null,revision:data.revision+1});close();notify('백업을 가져왔어요. 진행 중이던 타이머는 재개하지 않았어요.');}}>현재 데이터를 백업으로 교체</Button></Modal>;
+        if(modal.type==='deleteTask')return <Modal {...shared} title="이 학습을 삭제할까요?" description="이 학습의 일정과 기록이 함께 삭제됩니다. 백업을 권장해요.">
+          <div className="flex gap-3"><Button className="flex-1" onClick={close}>취소</Button><Button className="flex-1 !text-red-700" onClick={()=>mutate(d=>{
+            if(d.session&&d.slots.some(s=>s.id===d.session.slotId&&s.task===modal.id))throw new Error('진행 중인 타이머를 먼저 종료해 주세요.');
+            d.tasks=d.tasks.filter(t=>t.id!==modal.id);d.slots=d.slots.filter(s=>s.task!==modal.id);d.tasks.forEach(t=>{if(t.pre===modal.id)t.pre='';});
+          },'학습을 삭제했어요. 되돌리기로 복구할 수 있어요.')}>삭제</Button></div>
+        </Modal>;
+        if(modal.type==='reset')return <Modal {...shared} title="모든 학습 데이터를 지울까요?" description="커리큘럼, 학습, 일정, 기록, 세이브가 모두 삭제됩니다. 직전 상태는 되돌리기로 복구할 수 있어요.">
+          <div className="flex gap-3"><Button className="flex-1" onClick={close}>취소</Button><Button className="flex-1 !text-red-700" onClick={()=>{const fresh=createInitial();setUndo(clone(data));setData({...fresh,revision:data.revision+1});close();notify('데이터를 초기화했어요. 되돌리기로 복구할 수 있어요.');}}>초기화</Button></div>
+        </Modal>;
         if(modal.type==='deleteCourse'||modal.type==='deleteFixed')return <Modal {...shared} title="정말 삭제할까요?" description={modal.type==='deleteCourse'?'이 커리큘럼의 학습과 일정·기록을 함께 삭제합니다. 백업을 권장해요.':'고정 일정이 학습 가능 시간에서 더 이상 제외되지 않습니다.'}>
           <div className="flex gap-3"><Button className="flex-1" onClick={close}>취소</Button><Button className="flex-1 !text-red-700" onClick={()=>mutate(d=>{
             if(modal.type==='deleteFixed')d.fixed=d.fixed.filter(f=>f.id!==modal.id);
