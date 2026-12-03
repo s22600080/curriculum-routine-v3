@@ -30,18 +30,18 @@ USERNAME_RE = re.compile(r"^[a-z0-9_]{2,20}$")
 app = FastAPI(title="Curriculum Routine API", version="3.0.0")
 
 
+SCHEMA_SQL = SCHEMA_PATH.read_text(encoding="utf-8")
+_schema_ready = False
+
+
 def connect():
-    return psycopg.connect(DATABASE_URL, row_factory=dict_row)
-
-
-def init_db():
-    with connect() as conn:
-        conn.execute(SCHEMA_PATH.read_text(encoding="utf-8"))
-
-
-@app.on_event("startup")
-def on_startup():
-    init_db()
+    global _schema_ready
+    conn = psycopg.connect(DATABASE_URL, row_factory=dict_row)
+    if not _schema_ready:
+        conn.execute(SCHEMA_SQL)
+        conn.commit()
+        _schema_ready = True
+    return conn
 
 
 # ───────── 비밀번호·토큰 ─────────
