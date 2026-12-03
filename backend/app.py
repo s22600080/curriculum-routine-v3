@@ -1,0 +1,247 @@
+import hashlib
+import hmac
+import json
+import math
+import os
+import re
+import secrets
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Optional
+
+import psycopg
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.staticfiles import StaticFiles
+from psycopg.rows import dict_row
+from psycopg.types.json import Json
+from pydantic import BaseModel, Field
+
+DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/curriculum_routine")
+BASE_DIR = Path(__file__).resolve().parent
+FRONTEND_DIR = BASE_DIR.parent / "frontend"
+SCHEMA_PATH = BASE_DIR / "schema.sql"
+TOKEN_DAYS = 30
+PBKDF2_ITERATIONS = 310_000
+MAX_STATE_BYTES = 2_000_000
+STATUS_KEYS = {"PLANNED", "DONE", "PARTIAL", "MISSED", "CANCELLED"}
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+USERNAME_RE = re.compile(r"^[a-z0-9_]{2,20}$")
+
+app = FastAPI(title="Curriculum Routine API", version="3.0.0")
+
+
+def connect():
+    return psycopg.connect(DATABASE_URL, row_factory=dict_row)
+
+
+def init_db():
+    with connect() as conn:
+        conn.execute(SCHEMA_PATH.read_text(encoding="utf-8"))
+
+
+@app.on_event("startup")
+def on_startup():
+    init_db()
+
+
+# ───────── 비밀번호·토큰 ─────────
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, PBKDF2_ITERATIONS)
+    return f"pbkdf2_sha256${PBKDF2_ITERATIONS}${salt.hex()}${digest.hex()}"
+
+
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        _, iterations, salt_hex, digest_hex = stored.split("$")
+        digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt_hex), int(iterations))
+    except ValueError:
+        return False
+    return hmac.compare_digest(digest.hex(), digest_hex)
+
+
+def token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def issue_token(conn, user_id) -> str:
+    token = secrets.token_urlsafe(32)
+    expires = datetime.now(timezone.utc) + timedelta(days=TOKEN_DAYS)
+    conn.execute(
+        "INSERT INTO auth_tokens (token_hash, user_id, expires_at) VALUES (%s, %s, %s)",
+        (token_hash(token), user_id, expires),
+    )
+    return token
+
+
+def current_user_id(authorization: Optional[str] = Header(None)):
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="로그인이 필요해요.")
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT user_id FROM auth_tokens WHERE token_hash = %s AND expires_at > now()",
+            (token_hash(authorization[7:]),),
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=401, detail="로그인이 만료됐어요. 다시 로그인해 주세요.")
+    return row["user_id"]
+
+
+# ───────── 상태 문서 검증 (프론트 validData와 동일 규칙) ─────────
+def is_finite_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def validate_state(d: Any) -> Optional[str]:
+    if not isinstance(d, dict) or d.get("schema") != 21:
+        return "schema 21 형식이 아니에요."
+    if not is_finite_number(d.get("revision")) or d["revision"] < 1:
+        return "revision이 올바르지 않아요."
+    if not is_finite_number(d.get("save")) or not 0 <= d["save"] <= 240:
+        return "세이브 잔액이 범위를 벗어났어요."
+    for key in ("curricula", "tasks", "slots", "fixed", "ledger", "closed"):
+        if not isinstance(d.get(key), list):
+            return f"{key} 목록이 없어요."
+    settings = d.get("settings")
+    if not isinstance(settings, dict) or not isinstance(settings.get("days"), list) or len(settings["days"]) != 7:
+        return "설정 값이 올바르지 않아요."
+    if not isinstance(d.get("rest"), dict):
+        return "휴식 설정이 올바르지 않아요."
+    numeric = [settings.get(k) for k in ("cap", "weekend", "start", "end", "break", "max")]
+    if not all(is_finite_number(v) for v in numeric):
+        return "설정 숫자 값이 올바르지 않아요."
+    if settings["start"] >= settings["end"] or settings["cap"] < 30 or settings["max"] < 10:
+        return "학습 시간 설정이 올바르지 않아요."
+    curricula = d["curricula"]
+    if not all(
+        isinstance(c, dict) and isinstance(c.get("id"), str) and isinstance(c.get("name"), str)
+        and isinstance(c.get("end"), str) and DATE_RE.match(c["end"])
+        for c in curricula
+    ):
+        return "커리큘럼 정보가 올바르지 않아요."
+    curriculum_ids = {c["id"] for c in curricula}
+    tasks = d["tasks"]
+    if not all(
+        isinstance(t, dict) and t.get("cur") in curriculum_ids
+        and is_finite_number(t.get("total")) and t["total"] >= 10
+        and is_finite_number(t.get("chunk")) and t["chunk"] >= 10
+        for t in tasks
+    ):
+        return "학습 항목 정보가 올바르지 않아요."
+    task_ids = {t.get("id") for t in tasks}
+    for s in d["slots"]:
+        if not isinstance(s, dict) or s.get("task") not in task_ids:
+            return "학습 일정이 존재하지 않는 항목을 가리켜요."
+        if s.get("status") not in STATUS_KEYS:
+            return "학습 일정 상태가 올바르지 않아요."
+        if not (is_finite_number(s.get("start")) and is_finite_number(s.get("dur")) and s["dur"] > 0):
+            return "학습 일정 시간이 올바르지 않아요."
+        if not isinstance(s.get("day"), str) or not DATE_RE.match(s["day"]):
+            return "학습 일정 날짜가 올바르지 않아요."
+    return None
+
+
+# ───────── 요청 모델 ─────────
+class Credentials(BaseModel):
+    username: str = Field(..., min_length=2, max_length=20)
+    password: str = Field(..., min_length=8, max_length=200)
+
+
+class StateWrite(BaseModel):
+    base_revision: Optional[int] = None
+    data: dict
+
+
+# ───────── 인증 API ─────────
+@app.post("/api/v1/auth/register", status_code=201)
+def register(body: Credentials):
+    username = body.username.strip().lower()
+    if not USERNAME_RE.match(username):
+        raise HTTPException(status_code=422, detail="아이디는 영문 소문자·숫자·_ 2~20자로 입력해 주세요.")
+    with connect() as conn:
+        with conn.transaction():
+            row = conn.execute(
+                "INSERT INTO users (username, password_hash) VALUES (%s, %s) "
+                "ON CONFLICT (username) DO NOTHING RETURNING user_id",
+                (username, hash_password(body.password)),
+            ).fetchone()
+            if not row:
+                raise HTTPException(status_code=409, detail="이미 사용 중인 아이디예요.")
+            token = issue_token(conn, row["user_id"])
+    return {"token": token, "username": username}
+
+
+@app.post("/api/v1/auth/login")
+def login(body: Credentials):
+    username = body.username.strip().lower()
+    with connect() as conn:
+        user = conn.execute(
+            "SELECT user_id, password_hash FROM users WHERE username = %s", (username,)
+        ).fetchone()
+        if not user or not verify_password(body.password, user["password_hash"]):
+            raise HTTPException(status_code=401, detail="아이디 또는 비밀번호가 맞지 않아요.")
+        token = issue_token(conn, user["user_id"])
+    return {"token": token, "username": username}
+
+
+@app.post("/api/v1/auth/logout")
+def logout(authorization: Optional[str] = Header(None)):
+    if authorization and authorization.startswith("Bearer "):
+        with connect() as conn:
+            conn.execute("DELETE FROM auth_tokens WHERE token_hash = %s", (token_hash(authorization[7:]),))
+    return {"ok": True}
+
+
+# ───────── 학습 상태 API ─────────
+@app.get("/api/v1/state")
+def get_state(user_id=Depends(current_user_id)):
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT revision, data FROM user_documents WHERE user_id = %s", (user_id,)
+        ).fetchone()
+    if not row:
+        return {"data": None}
+    return {"data": row["data"], "revision": row["revision"]}
+
+
+@app.put("/api/v1/state")
+def put_state(body: StateWrite, user_id=Depends(current_user_id)):
+    error = validate_state(body.data)
+    if error:
+        raise HTTPException(status_code=422, detail=error)
+    payload = json.dumps(body.data)
+    if len(payload.encode("utf-8")) > MAX_STATE_BYTES:
+        raise HTTPException(status_code=413, detail="학습 데이터가 너무 커요.")
+    new_revision = int(body.data["revision"])
+    with connect() as conn:
+        with conn.transaction():
+            current = conn.execute(
+                "SELECT revision FROM user_documents WHERE user_id = %s FOR UPDATE", (user_id,)
+            ).fetchone()
+            if current is None:
+                conn.execute(
+                    "INSERT INTO user_documents (user_id, revision, data) VALUES (%s, %s, %s)",
+                    (user_id, new_revision, Json(body.data)),
+                )
+            else:
+                if body.base_revision != current["revision"]:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="다른 기기에서 먼저 바뀌었어요. 최신 데이터를 불러와 주세요.",
+                    )
+                if new_revision <= current["revision"]:
+                    raise HTTPException(status_code=422, detail="revision은 기존보다 커야 해요.")
+                conn.execute(
+                    "UPDATE user_documents SET revision = %s, data = %s, updated_at = now() WHERE user_id = %s",
+                    (new_revision, Json(body.data), user_id),
+                )
+    return {"revision": new_revision}
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "version": "3.0.0"}
+
+
+if FRONTEND_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")

@@ -1,0 +1,26 @@
+-- 커리큘럼 루틴 v3 통합 스키마 (PostgreSQL 13+)
+-- 데이터 기준: 프론트엔드 상태 문서 schema=21 (revision 기반 낙관적 동시성 제어)
+
+CREATE TABLE IF NOT EXISTS users (
+    user_id       uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    username      text NOT NULL UNIQUE CHECK (username ~ '^[a-z0-9_]{2,20}$'),
+    password_hash text NOT NULL,
+    created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS auth_tokens (
+    token_hash text PRIMARY KEY,
+    user_id    uuid NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    expires_at timestamptz NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS auth_tokens_user_idx ON auth_tokens (user_id);
+
+CREATE TABLE IF NOT EXISTS user_documents (
+    user_id        uuid PRIMARY KEY REFERENCES users (user_id) ON DELETE CASCADE,
+    schema_version int NOT NULL DEFAULT 21 CHECK (schema_version = 21),
+    revision       int NOT NULL CHECK (revision >= 1),
+    data           jsonb NOT NULL,
+    updated_at     timestamptz NOT NULL DEFAULT now()
+);
