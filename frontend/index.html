@@ -268,37 +268,12 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
     ];
 
     function createInitial() {
-      const today=serviceToday(), monday=weekStart(today);
-      const curricula=[
-        {id:'c1',name:'프론트엔드 실무',end:addDays(today,24),...COLORS[0]},
-        {id:'c2',name:'영어 회화 루틴',end:addDays(today,38),...COLORS[1]},
-        {id:'c3',name:'정보처리기사 준비',end:addDays(today,17),...COLORS[2]}
-      ];
-      const tasks=[
-        {id:'t1',cur:'c1',title:'React 상태 관리',total:300,chunk:40,position:0,url:'https://react.dev/learn',pre:''},
-        {id:'t2',cur:'c1',title:'컴포넌트 설계 실습',total:240,chunk:40,position:1,url:'https://react.dev/learn/thinking-in-react',pre:'t1'},
-        {id:'t3',cur:'c2',title:'일상 표현 듣고 말하기',total:240,chunk:30,position:0,url:'',pre:''},
-        {id:'t4',cur:'c3',title:'데이터베이스 핵심 개념',total:270,chunk:45,position:0,url:'',pre:''}
-      ];
-      let slots=[];
-      for(let i=0;i<7;i++){
-        const day=addDays(monday,i);
-        const entries=i===6?[[1140,30,'t3']]:[
-          [i%2?600:570,40,'t1'],[i%2?840:810,30,'t3'],[1140,45,'t4']
-        ];
-        entries.forEach(([start,dur,task],j)=>{
-          const done=day<today || (day===today&&j===0);
-          slots.push({id:uid(),task,day,start,dur,kind:'study',status:done?'DONE':'PLANNED',actual:done?dur:0,pinned:false,difficulty:done?'보통':null,saveEarned:0});
-        });
-      }
       return {
-        schema:21,revision:1,curricula,tasks,slots,save:80,mode:'normal',recovery:0,
+        schema:21,revision:1,curricula:[],tasks:[],slots:[],save:0,mode:'normal',recovery:0,
         settings:{cap:120,weekend:90,start:540,end:1320,break:10,max:50,days:[0,0,0,0,0,0,0]},
-        fixed:[{id:uid(),title:'점심시간',days:[1,2,3,4,5],start:720,end:780}],
-        rest:{},session:null,closed:[],ledger:[{id:uid(),label:'기존 학습 적립',amount:80,day:today}],lastVisit:today
+        fixed:[],rest:{},session:null,closed:[],ledger:[]
       };
     }
-
     function remaining(data,taskId) {
       const task=data.tasks.find(t=>t.id===taskId);
       if(!task)return 0;
@@ -508,7 +483,7 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
           if(!r.ok)throw new Error('load');
           const body=await r.json();
           if(body.data){serverRev.current=body.data.revision;setData(body.data);}
-          else{serverRev.current=0;pushState();}
+          else{serverRev.current=0;setData(createInitial());}
           setSync('saved');
         }catch(e){setSync('offline');}
       }
@@ -999,6 +974,7 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
                 if(d.session?.slotId===slot.id)throw new Error('진행 중인 타이머를 먼저 종료해 주세요.');
                 const s=d.slots.find(z=>z.id===slot.id);s.status='CANCELLED';s.cancelReason='USER_PASS';
               },'오늘 일정만 취소했어요. 학습 분량은 미배치 분량에 보관돼요.')}>오늘은 패스</Button>
+              <Button className="!text-red-700" onClick={()=>mutate(d=>{if(d.session?.slotId===slot.id)throw new Error('진행 중인 타이머를 먼저 종료해 주세요.');d.slots=d.slots.filter(z=>z.id!==slot.id);},'일정을 삭제했어요. 학습 분량은 미배치로 돌아갔어요.')}>일정 삭제</Button>
             </div>
             {move&&<form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);moveSlot(slot.id,f.get('day'),minutes(f.get('time')));}} className="p-3 bg-paper rounded-lg space-y-3"><div className="grid grid-cols-2 gap-2"><Field label="이동 날짜" id="move-day"><input id="move-day" name="day" type="date" min={today} defaultValue={slot.day<today?today:slot.day} required className={inputClass}/></Field><Field label="시작 시간" id="move-time"><input id="move-time" name="time" type="time" defaultValue={hm(slot.start)} required className={inputClass}/></Field></div><button type="submit" className="bg-brand text-white rounded-lg text-xs py-2 w-full">옮기고 시간 고정</button></form>}
           </>:<>
