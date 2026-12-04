@@ -5,12 +5,17 @@ import math
 import os
 import re
 import secrets
+import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
 import psycopg
-from fastapi import Depends, FastAPI, Header, HTTPException
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
 from psycopg.types.json import Json
@@ -21,17 +26,26 @@ BASE_DIR = Path(__file__).resolve().parent
 FRONTEND_DIR = BASE_DIR.parent / "frontend"
 SCHEMA_PATH = BASE_DIR / "schema.sql"
 TOKEN_DAYS = 30
-PBKDF2_ITERATIONS = 310_000
 MAX_STATE_BYTES = 2_000_000
+LOGIN_FAILURE_LIMIT = 10
+LOGIN_WINDOW_MINUTES = 15
 STATUS_KEYS = {"PLANNED", "DONE", "PARTIAL", "MISSED", "CANCELLED"}
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 USERNAME_RE = re.compile(r"^[a-z0-9_]{2,20}$")
+ERROR_CODES = {
+    400: "BAD_REQUEST",
+    401: "UNAUTHORIZED",
+    404: "NOT_FOUND",
+    409: "CONFLICT",
+    413: "PAYLOAD_TOO_LARGE",
+    422: "VALIDATION_FAILED",
+    429: "RATE_LIMITED",
+}
 
-app = FastAPI(title="Curriculum Routine API", version="3.0.0")
-
-
-SCHEMA_SQL = SCHEMA_PATH.read_text(encoding="utf-8")
+app = FastAPI(title="Curriculum Routine API", version="3.1.0")
+hasher = PasswordHasher()
 _schema_ready = False
+SCHEMA_SQL = SCHEMA_PATH.read_text(encoding="utf-8")
 
 
 def connect():
@@ -44,14 +58,41 @@ def connect():
     return conn
 
 
+def error_response(status: int, message: str, details: Any = None, headers: Optional[dict] = None):
+    return JSONResponse(
+        status_code=status,
+        content={
+            "code": ERROR_CODES.get(status, "ERROR"),
+            "message": message,
+            "details": details,
+            "request_id": str(uuid.uuid4()),
+        },
+        headers=headers,
+    )
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    message = exc.detail if isinstance(exc.detail, str) else "요청을 처리하지 못했어요."
+    return error_response(exc.status_code, message, headers=exc.headers)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    return error_response(422, "입력 값을 다시 확인해 주세요.", details=exc.errors())
+
+
 # ───────── 비밀번호·토큰 ─────────
 def hash_password(password: str) -> str:
-    salt = secrets.token_bytes(16)
-    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, PBKDF2_ITERATIONS)
-    return f"pbkdf2_sha256${PBKDF2_ITERATIONS}${salt.hex()}${digest.hex()}"
+    return hasher.hash(password)
 
 
 def verify_password(password: str, stored: str) -> bool:
+    if stored.startswith("$argon2"):
+        try:
+            return hasher.verify(stored, password)
+        except (VerifyMismatchError, VerificationError, InvalidHashError):
+            return False
     try:
         _, iterations, salt_hex, digest_hex = stored.split("$")
         digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt_hex), int(iterations))
@@ -147,6 +188,10 @@ class Credentials(BaseModel):
     password: str = Field(..., min_length=8, max_length=200)
 
 
+class PasswordConfirm(BaseModel):
+    password: str = Field(..., min_length=1, max_length=200)
+
+
 class StateWrite(BaseModel):
     base_revision: Optional[int] = None
     data: dict
@@ -175,12 +220,25 @@ def register(body: Credentials):
 def login(body: Credentials):
     username = body.username.strip().lower()
     with connect() as conn:
-        user = conn.execute(
-            "SELECT user_id, password_hash FROM users WHERE username = %s", (username,)
-        ).fetchone()
-        if not user or not verify_password(body.password, user["password_hash"]):
-            raise HTTPException(status_code=401, detail="아이디 또는 비밀번호가 맞지 않아요.")
-        token = issue_token(conn, user["user_id"])
+        with conn.transaction():
+            failures = conn.execute(
+                "SELECT count(*) AS n FROM login_attempts WHERE username = %s "
+                "AND failed_at > now() - make_interval(mins => %s)",
+                (username, LOGIN_WINDOW_MINUTES),
+            ).fetchone()["n"]
+            if failures >= LOGIN_FAILURE_LIMIT:
+                raise HTTPException(status_code=429, detail=f"로그인 실패가 많아요. {LOGIN_WINDOW_MINUTES}분 뒤 다시 시도해 주세요.")
+            user = conn.execute(
+                "SELECT user_id, password_hash FROM users WHERE username = %s", (username,)
+            ).fetchone()
+            valid = bool(user) and verify_password(body.password, user["password_hash"])
+            if not valid:
+                conn.execute("INSERT INTO login_attempts (username) VALUES (%s)", (username,))
+            else:
+                conn.execute("DELETE FROM login_attempts WHERE username = %s", (username,))
+                token = issue_token(conn, user["user_id"])
+    if not valid:
+        raise HTTPException(status_code=401, detail="아이디 또는 비밀번호가 맞지 않아요.")
     return {"token": token, "username": username}
 
 
@@ -190,6 +248,18 @@ def logout(authorization: Optional[str] = Header(None)):
         with connect() as conn:
             conn.execute("DELETE FROM auth_tokens WHERE token_hash = %s", (token_hash(authorization[7:]),))
     return {"ok": True}
+
+
+@app.delete("/api/v1/auth/account")
+def delete_account(body: PasswordConfirm, user_id=Depends(current_user_id)):
+    with connect() as conn:
+        with conn.transaction():
+            user = conn.execute("SELECT username, password_hash FROM users WHERE user_id = %s", (user_id,)).fetchone()
+            if not user or not verify_password(body.password, user["password_hash"]):
+                raise HTTPException(status_code=401, detail="비밀번호가 맞지 않아요.")
+            conn.execute("DELETE FROM login_attempts WHERE username = %s", (user["username"],))
+            conn.execute("DELETE FROM users WHERE user_id = %s", (user_id,))
+    return {"deleted": True}
 
 
 # ───────── 학습 상태 API ─────────
@@ -240,7 +310,7 @@ def put_state(body: StateWrite, user_id=Depends(current_user_id)):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "version": "3.0.0"}
+    return {"status": "ok", "version": "3.1.0"}
 
 
 if FRONTEND_DIR.is_dir():

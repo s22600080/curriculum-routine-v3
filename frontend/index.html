@@ -221,6 +221,8 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
     const { useState, useEffect, useRef, useMemo } = React;
     const STORE = 'curriculum-routine-react-v21';
     const TOKEN = 'curriculum-routine-token';
+    const BASE_KEY = 'curriculum-routine-base';
+    const CONFLICT_KEY = 'curriculum-routine-conflict-backup';
     const authHeaders = () => { const t = localStorage.getItem(TOKEN); return t ? { Authorization: 'Bearer ' + t } : {}; };
     const DAY_NAMES = ['일','월','화','수','목','금','토'];
     const nf = n => new Intl.NumberFormat('ko-KR').format(n);
@@ -340,7 +342,7 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
     function calculatePlan(original) {
       const data=clone(original),today=serviceToday();
       data.slots=data.slots.filter(s=>!(s.kind==='study'&&s.status==='PLANNED'&&!s.pinned&&data.session?.slotId!==s.id&&(s.day>today||(s.day===today&&s.start>currentMinute(today)))));
-      const tasks=[...data.tasks].sort((a,b)=>{
+      const tasks=[...data.tasks.filter(t=>!t.archived)].sort((a,b)=>{
         const ca=data.curricula.find(c=>c.id===a.cur),cb=data.curricula.find(c=>c.id===b.cur);
         return ca.end.localeCompare(cb.end)||a.position-b.position;
       });
@@ -419,7 +421,7 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
         try{
           const r=await fetch(mode==='login'?'/api/v1/auth/login':'/api/v1/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username.trim(),password})});
           const body=await r.json().catch(()=>({}));
-          if(!r.ok){setError(typeof body.detail==='string'?body.detail:'요청을 처리하지 못했어요.');return;}
+          if(!r.ok){setError(typeof body.message==='string'?body.message:'요청을 처리하지 못했어요.');return;}
           onAuthed(body.token);
         }catch(err){setError('서버에 연결하지 못했어요. 연결 상태를 확인해 주세요.');}
         finally{setBusy(false);}
@@ -435,6 +437,28 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
           <button type="button" className="w-full text-xs text-brand hover:underline" onClick={()=>{setMode(mode==='login'?'register':'login');setError('');}}>{mode==='login'?'계정이 없나요? 가입하기':'이미 계정이 있나요? 로그인'}</button>
         </form>
       </div>;
+    }
+
+    function DeleteAccountForm(){
+      const [password,setPassword]=useState('');
+      const [error,setError]=useState('');
+      const [busy,setBusy]=useState(false);
+      async function submit(e){
+        e.preventDefault();setError('');setBusy(true);
+        try{
+          const r=await fetch('/api/v1/auth/account',{method:'DELETE',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify({password})});
+          if(!r.ok){const body=await r.json().catch(()=>({}));setError(typeof body.message==='string'?body.message:'계정을 삭제하지 못했어요.');return;}
+          ['curriculum-routine-token','curriculum-routine-react-v21','curriculum-routine-base','curriculum-routine-conflict-backup'].forEach(k=>localStorage.removeItem(k));
+          location.reload();
+        }catch(err){setError('서버에 연결하지 못했어요.');}
+        finally{setBusy(false);}
+      }
+      return <form onSubmit={submit} className="space-y-3">
+        <p className="text-xs text-muted leading-5">계정과 모든 학습 데이터(커리큘럼, 학습, 일정, 기록, 세이브)가 서버에서 영구 삭제됩니다. 확인하려면 비밀번호를 입력하세요.</p>
+        <input type="password" aria-label="비밀번호 확인" className="w-full rounded-lg border border-line px-3 py-2 text-sm text-ink" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" required/>
+        {error&&<p role="alert" className="text-xs text-red-700">{error}</p>}
+        <button type="submit" disabled={busy} className="w-full rounded-lg bg-red-700 text-white py-2 text-sm font-semibold">계정 영구 삭제</button>
+      </form>;
     }
 
     function App(){
@@ -461,7 +485,7 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
       const [storageError,setStorageError]=useState(false);
       const [token,setToken]=useState(()=>localStorage.getItem(TOKEN));
       const [sync,setSync]=useState('idle');
-      const serverRev=useRef(null),syncBusy=useRef(false),latest=useRef(data);
+      const serverRev=useRef(null),syncBusy=useRef(false),latest=useRef(data),conflictRev=useRef(null);
       latest.current=data;
       const fileRef=useRef(null);
       const today=serviceToday();
@@ -475,17 +499,47 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
         try{localStorage.setItem(STORE,JSON.stringify(data));setStorageError(false);}
         catch(e){setStorageError(true);}
       },[data]);
+      function baseGet(){const v=localStorage.getItem(BASE_KEY);return v===null?null:Number(v);}
+      function baseSet(v){try{localStorage.setItem(BASE_KEY,String(v));}catch(e){}}
+      function backupSet(d){try{localStorage.setItem(CONFLICT_KEY,JSON.stringify(d));}catch(e){}}
+      function sessionEnded(){localStorage.removeItem(TOKEN);localStorage.removeItem(BASE_KEY);setToken(null);}
       async function loadState(){
         if(!localStorage.getItem(TOKEN))return;
         try{
           const r=await fetch('/api/v1/state',{headers:authHeaders()});
-          if(r.status===401){localStorage.removeItem(TOKEN);setToken(null);return;}
+          if(r.status===401){sessionEnded();return;}
           if(!r.ok)throw new Error('load');
           const body=await r.json();
-          if(body.data){serverRev.current=body.data.revision;setData(body.data);}
-          else{serverRev.current=0;setData(createInitial());}
-          setSync('saved');
+          const serverRevision=body.data?body.data.revision:0;
+          if(localStorage.getItem(CONFLICT_KEY)){conflictRev.current=serverRevision;serverRev.current=null;setSync('conflict');return;}
+          const base=baseGet(),local=latest.current;
+          const pending=base!==null&&local.revision>base;
+          if(!pending){
+            if(body.data){serverRev.current=serverRevision;baseSet(serverRevision);setData(body.data);setSync('saved');}
+            else{serverRev.current=0;setData(createInitial());setSync('pending');}
+          }else if(serverRevision===base){
+            serverRev.current=base;setSync('pending');pushState();
+          }else{
+            backupSet(local);conflictRev.current=serverRevision;serverRev.current=null;
+            if(body.data)setData(body.data);
+            setSync('conflict');
+          }
         }catch(e){setSync('offline');}
+      }
+      async function restoreLocal(){
+        const raw=localStorage.getItem(CONFLICT_KEY);if(!raw)return;
+        try{
+          const r=await fetch('/api/v1/state',{headers:authHeaders()});
+          if(!r.ok)throw new Error('load');
+          const body=await r.json();
+          const sr=body.data?body.data.revision:0;
+          const b=JSON.parse(raw);
+          localStorage.removeItem(CONFLICT_KEY);
+          serverRev.current=sr;setData({...b,revision:sr+1});setSync('pending');
+        }catch(e){setSync('offline');}
+      }
+      function keepServer(){
+        localStorage.removeItem(CONFLICT_KEY);localStorage.removeItem(BASE_KEY);serverRev.current=null;loadState();
       }
       async function pushState(){
         if(syncBusy.current||serverRev.current===null||!localStorage.getItem(TOKEN)||latest.current.revision===serverRev.current)return;
@@ -494,36 +548,22 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
         let again=false;
         try{
           const r=await fetch('/api/v1/state',{method:'PUT',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify({base_revision:serverRev.current,data:snap})});
-          if(r.status===401){localStorage.removeItem(TOKEN);setToken(null);}
-          else if(r.status===409){serverRev.current=null;setSync('conflict');}
+          if(r.status===401){sessionEnded();}
+          else if(r.status===409){backupSet(snap);serverRev.current=null;setSync('conflict');}
           else if(!r.ok){setSync('error');}
-          else{serverRev.current=snap.revision;setSync('saved');again=true;}
+          else{serverRev.current=snap.revision;baseSet(snap.revision);localStorage.removeItem(CONFLICT_KEY);setSync('saved');again=true;}
         }catch(e){setSync('offline');}
         syncBusy.current=false;
         if(again&&latest.current.revision!==serverRev.current)pushState();
       }
       useEffect(()=>{loadState();},[token]);
       useEffect(()=>{pushState();},[data]);
-      useEffect(()=>{const on=()=>{pushState();};window.addEventListener('online',on);return()=>window.removeEventListener('online',on);},[]);
+      useEffect(()=>{const on=()=>{if(serverRev.current===null)loadState();else pushState();};window.addEventListener('online',on);return()=>window.removeEventListener('online',on);},[]);
       function logout(){
         fetch('/api/v1/auth/logout',{method:'POST',headers:authHeaders()}).catch(()=>{});
-        localStorage.removeItem(TOKEN);localStorage.removeItem(STORE);
+        localStorage.removeItem(TOKEN);localStorage.removeItem(STORE);localStorage.removeItem(BASE_KEY);localStorage.removeItem(CONFLICT_KEY);
         serverRev.current=null;setData(createInitial());setToken(null);setModal(null);
       }
-      useEffect(()=>{if(toast){const timer=setTimeout(()=>setToast(''),4800);return ()=>clearTimeout(timer);}},[toast]);
-      useEffect(()=>{const timer=setInterval(()=>setTick(Date.now()),1000);return ()=>clearInterval(timer);},[]);
-      useEffect(()=>{
-        const session=data.session;
-        if(!session)return;
-        const slot=data.slots.find(s=>s.id===session.slotId);
-        if(!slot)return;
-        const elapsed=session.elapsed+(session.running?tick-session.started:0);
-        if(elapsed>slot.dur*3*60000+3*3600000){
-          setData(prev=>({...prev,session:null}));
-          notify('长时间未确认的学习计时已结束。请手动记录结果。'.replace('长时间未确认的学习计时已结束。请手动记录结果。','오랫동안 확인하지 않은 타이머를 종료했어요. 학습 결과는 직접 기록해 주세요.'));
-        }
-      },[tick]);
-
       function mutate(fn,message,keepModal=false){
         const next=clone(data);
         try{
@@ -552,7 +592,7 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
         const t=taskOf(s);
         return t&&(courseFilter==='all'||t.cur===courseFilter)&&(!query||`${t.title} ${courseOf(s).name}`.toLowerCase().includes(query.toLowerCase()));
       };
-      const totalRemaining=data.tasks.reduce((a,t)=>a+remaining(data,t.id),0);
+      const totalRemaining=data.tasks.filter(t=>!t.archived).reduce((a,t)=>a+remaining(data,t.id),0);
 
       function goTo(id){setView(id);setMobile(false);}
       function shiftWeek(n){const next=addDays(week,n*7);setWeek(next);setSelectedDay(next);}
@@ -654,7 +694,7 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
         </nav>
         <div className="mt-8 flex items-center justify-between px-3"><h2 className="text-[11px] font-medium text-muted">내 커리큘럼</h2><IconButton icon={Plus} label="커리큘럼 추가" className="!p-1" onClick={()=>setModal({type:'curriculum'})}/></div>
         <div className="mt-2 space-y-1">
-          {data.curricula.map(c=><button key={c.id} type="button" onClick={()=>{setCourseFilter(c.id);goTo('cal');}} className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs hover:bg-paper ${courseFilter===c.id?'bg-paper font-medium':''}`}>
+          {data.curricula.filter(c=>!c.archived).map(c=><button key={c.id} type="button" onClick={()=>{setCourseFilter(c.id);goTo('cal');}} className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs hover:bg-paper ${courseFilter===c.id?'bg-paper font-medium':''}`}>
             <span className="h-2 w-2 rounded-[3px] shrink-0" style={{background:c.color}}/><span className="truncate">{c.name}</span>
           </button>)}
           {courseFilter!=='all'&&<button type="button" className="px-3 py-2 text-xs text-brand hover:underline" onClick={()=>setCourseFilter('all')}>전체 커리큘럼 보기</button>}
@@ -681,7 +721,7 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
             <div className="flex items-center gap-2">
               <label htmlFor="calendar-course" className="sr-only">커리큘럼 필터</label>
               <select id="calendar-course" value={courseFilter} onChange={e=>setCourseFilter(e.target.value)} className="max-w-[145px] bg-white text-xs text-muted border border-line rounded-md px-2 py-1.5">
-                <option value="all">전체 커리큘럼</option>{data.curricula.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+                <option value="all">전체 커리큘럼</option>{data.curricula.filter(c=>!c.archived).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
               <IconButton icon={Plus} label="학습 추가" className="!p-1.5" onClick={()=>setModal({type:'task'})}/>
             </div>
@@ -730,7 +770,7 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line px-4 py-3">
-            {data.curricula.map(c=><span key={c.id} className="flex items-center gap-1.5 text-[10px] text-muted"><span className="w-1.5 h-1.5 rounded-full" style={{background:c.color}}/>{c.name}</span>)}
+            {data.curricula.filter(c=>!c.archived).map(c=><span key={c.id} className="flex items-center gap-1.5 text-[10px] text-muted"><span className="w-1.5 h-1.5 rounded-full" style={{background:c.color}}/>{c.name}</span>)}
             <span className="ml-auto hidden lg:inline text-[10px] text-muted">일정을 눌러 기록 · 끌어서 이동</span>
           </div>
         </section>;
@@ -768,13 +808,13 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
           <section className="rounded-xl border border-line bg-white p-4">
             <h2 className="text-sm font-semibold">커리큘럼 진도</h2>
             <div className="mt-4 space-y-4">
-              {data.curricula.map(c=>{
-                const tasks=data.tasks.filter(t=>t.cur===c.id),ids=tasks.map(t=>t.id),total=tasks.reduce((a,t)=>a+t.total,0);
+              {data.curricula.filter(c=>!c.archived).map(c=>{
+                const tasks=data.tasks.filter(t=>t.cur===c.id&&!t.archived),ids=tasks.map(t=>t.id),total=tasks.reduce((a,t)=>a+t.total,0);
                 const completed=data.slots.filter(s=>ids.includes(s.task)&&s.kind==='study').reduce((a,s)=>a+(s.actual||0),0);
                 const p=total?Math.round(completed/total*100):0;
                 return <div key={c.id}><div className="flex justify-between gap-2 text-[11px]"><span className="truncate text-muted">{c.name}</span><span className="font-medium tabular-nums">{p}%</span></div><div className="mt-2 h-1 rounded-full bg-paper"><div className="h-full rounded-full" style={{width:`${p}%`,background:c.color}}/></div></div>;
               })}
-              {!data.curricula.length&&<p className="text-xs text-muted">첫 커리큘럼을 추가해 주세요.</p>}
+              {!data.curricula.some(c=>!c.archived)&&<p className="text-xs text-muted">첫 커리큘럼을 추가해 주세요.</p>}
             </div>
           </section>
         </aside>;
@@ -807,8 +847,8 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
           </div>
           {settingsTab==='curricula'?<div className="space-y-4">
             <div className="flex flex-wrap justify-between items-center gap-3"><p className="text-xs text-muted">단원별 학습을 만들고, 목표일까지 차근차근 진행하세요.</p><Button primary icon={Plus} onClick={()=>setModal({type:'curriculum'})}>커리큘럼 추가</Button></div>
-            {data.curricula.map(c=>{
-              const tasks=data.tasks.filter(t=>t.cur===c.id),total=tasks.reduce((a,t)=>a+t.total,0);
+            {data.curricula.filter(c=>!c.archived).map(c=>{
+              const tasks=data.tasks.filter(t=>t.cur===c.id&&!t.archived),total=tasks.reduce((a,t)=>a+t.total,0);
               return <section key={c.id} className="bg-white border border-line rounded-xl p-5">
                 <div className="flex items-start justify-between gap-3"><div><h2 className="flex items-center gap-2 font-semibold"><span className="w-2 h-2 rounded-full" style={{background:c.color}}/>{c.name}</h2><p className="mt-2 text-xs text-muted">목표 {shortDate(c.end)} · 총 {nf(total)}분 · 기본 단원</p></div><div className="flex"><IconButton icon={Edit} label={`${c.name} 수정`} onClick={()=>setModal({type:'curriculum',edit:c})}/><IconButton icon={Trash2} label={`${c.name} 삭제`} onClick={()=>setModal({type:'deleteCourse',id:c.id})}/></div></div>
                 <div className="divide-y divide-line mt-4">
@@ -818,7 +858,7 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
                 <button type="button" className="text-xs text-brand mt-3 flex items-center gap-1 hover:underline" onClick={()=>setModal({type:'task',cur:c.id})}><Plus className="w-3.5 h-3.5" aria-hidden="true"/>학습 추가</button>
               </section>;
             })}
-            {!data.curricula.length&&<EmptyState title="첫 학습 계획을 만들어 보세요" text="커리큘럼을 추가한 뒤 학습 분량을 입력하면 시간을 나누어 배치해 드려요." action="커리큘럼 추가" onClick={()=>setModal({type:'curriculum'})}/>}
+            {!data.curricula.some(c=>!c.archived)&&<EmptyState title="첫 학습 계획을 만들어 보세요" text="커리큘럼을 추가한 뒤 학습 분량을 입력하면 시간을 나누어 배치해 드려요." action="커리큘럼 추가" onClick={()=>setModal({type:'curriculum'})}/>}
           </div>:<div className="grid lg:grid-cols-2 gap-5">
             <SettingsForm/>
             <section className="bg-white border border-line rounded-xl p-5 self-start">
@@ -877,8 +917,8 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
           </div>
           <section className="bg-white border border-line rounded-xl overflow-hidden">
             <h2 className="p-5 font-semibold">커리큘럼별 학습 현황</h2>
-            <div className="divide-y divide-line">{data.curricula.map(c=>{
-              const ids=data.tasks.filter(t=>t.cur===c.id).map(t=>t.id),sl=weekly.filter(s=>ids.includes(s.task));
+            <div className="divide-y divide-line">{data.curricula.filter(c=>!c.archived).map(c=>{
+              const ids=data.tasks.filter(t=>t.cur===c.id&&!t.archived).map(t=>t.id),sl=weekly.filter(s=>ids.includes(s.task));
               return <div key={c.id} className="px-5 py-4 grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_110px_110px_110px] gap-3 text-xs items-center"><span className="flex items-center gap-2"><span className="w-2 h-2 rounded-full" style={{background:c.color}}/>{c.name}</span><span className="text-right tabular-nums text-muted hidden sm:block">예정 {nf(sl.reduce((a,s)=>a+s.dur,0))}분</span><span className="text-right tabular-nums">완료 {nf(sl.reduce((a,s)=>a+(s.actual||0),0))}분</span><span className="text-right text-muted hidden sm:block">{shortDate(c.end)} 목표</span></div>;
             })}</div>
           </section>
@@ -930,7 +970,7 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
             }
           },isFixed?'고정 일정을 저장했어요. 기존 일정과의 겹침을 확인해 주세요.':edit?'변경 내용을 저장했어요.':'새 계획을 추가했어요.');
         }
-        if(!isCourse&&!isFixed&&!data.curricula.length)return <EmptyState title="커리큘럼을 먼저 만들어 주세요" text="학습이 속할 커리큘럼이 필요해요." action="커리큘럼 만들기" onClick={()=>setModal({type:'curriculum'})}/>;
+        if(!isCourse&&!isFixed&&!data.curricula.some(c=>!c.archived))return <EmptyState title="커리큘럼을 먼저 만들어 주세요" text="학습이 속할 커리큘럼이 필요해요." action="커리큘럼 만들기" onClick={()=>setModal({type:'curriculum'})}/>;
         return <form onSubmit={submit} className="space-y-4">
           <Field label={isCourse?'커리큘럼 이름':isFixed?'고정 일정 이름':'학습 이름'} id="entity-title"><input id="entity-title" name="title" maxLength="60" required defaultValue={edit?.name||edit?.title||''} className={inputClass}/></Field>
           {isCourse&&<Field label="목표일" id="entity-end"><input id="entity-end" name="end" type="date" required min={edit?undefined:today} defaultValue={edit?.end||addDays(today,30)} className={inputClass}/></Field>}
@@ -939,10 +979,10 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
             <div className="grid grid-cols-2 gap-3"><Field label="시작" id="fixed-start"><input id="fixed-start" name="start" type="time" required defaultValue={edit?hm(edit.start):'12:00'} className={inputClass}/></Field><Field label="종료" id="fixed-end"><input id="fixed-end" name="end" type="time" required defaultValue={edit?hm(edit.end):'13:00'} className={inputClass}/></Field></div>
           </>}
           {!isCourse&&!isFixed&&<>
-            <Field label="커리큘럼" id="task-cur"><select id="task-cur" name="cur" defaultValue={edit?.cur||cur||data.curricula[0]?.id} className={inputClass}>{data.curricula.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+            <Field label="커리큘럼" id="task-cur"><select id="task-cur" name="cur" defaultValue={edit?.cur||cur||data.curricula.find(c=>!c.archived)?.id} className={inputClass}>{data.curricula.filter(c=>!c.archived).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
             <div className="grid grid-cols-2 gap-3"><Field label="총 분량 (분)" id="task-total"><input id="task-total" name="total" type="number" required min="10" max="3000" step="5" defaultValue={edit?.total||120} className={inputClass}/></Field><Field label="한 번에 (분)" id="task-chunk"><input id="task-chunk" name="chunk" type="number" required min="10" max="240" step="5" defaultValue={edit?.chunk||30} className={inputClass}/></Field></div>
             <Field label="자료 링크 (선택)" id="task-url" hint="HTTPS 주소만 지원하며 새 창으로 열립니다."><input id="task-url" name="url" type="url" defaultValue={edit?.url||''} className={inputClass}/></Field>
-            <Field label="먼저 끝낼 학습 (선택)" id="task-pre"><select id="task-pre" name="pre" defaultValue={edit?.pre||''} className={inputClass}><option value="">없음</option>{data.tasks.filter(t=>t.id!==edit?.id).map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select></Field>
+            <Field label="먼저 끝낼 학습 (선택)" id="task-pre"><select id="task-pre" name="pre" defaultValue={edit?.pre||''} className={inputClass}><option value="">없음</option>{data.tasks.filter(t=>t.id!==edit?.id&&!t.archived).map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select></Field>
           </>}
           {error&&<p ref={errorRef} role="alert" className="text-xs text-red-700">{error}</p>}
           <button type="submit" className="w-full rounded-lg bg-brand hover:bg-[#5e43c1] text-white font-medium py-3 text-sm">{edit?'변경 내용 저장':isCourse?'커리큘럼 만들기':isFixed?'고정 일정 추가':'학습 추가하고 배치'}</button>
@@ -989,10 +1029,10 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
       }
 
       function Preview(){
-        const [selected,setSelected]=useState(data.tasks.map(t=>t.id));
+        const [selected,setSelected]=useState(data.tasks.filter(t=>!t.archived).map(t=>t.id));
         const next=modal.next;
         const signature=slots=>slots.map(s=>`${s.day}/${s.start}/${s.dur}`).sort().join('|');
-        const rows=data.tasks.map(t=>{
+        const rows=data.tasks.filter(t=>!t.archived).map(t=>{
           const old=data.slots.filter(s=>s.task===t.id&&s.status==='PLANNED'&&s.kind==='study');
           const after=next.slots.filter(s=>s.task===t.id&&s.status==='PLANNED'&&s.kind==='study');
           return {task:t,old,after,changed:signature(old)!==signature(after)};
@@ -1073,22 +1113,23 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
           <div className="space-y-3"><Button className="w-full" icon={Download} onClick={download}>JSON 백업 내보내기</Button><Button className="w-full" icon={Upload} onClick={()=>fileRef.current?.click()}>백업 파일 가져오기</Button><Button className="w-full !text-red-700" icon={Trash2} onClick={()=>setModal({type:'reset'})}>모든 데이터 초기화</Button><p className="text-[11px] text-muted leading-6">현재 React 화면에서 내보낸 스키마 21 백업을 지원합니다. 첨부된 이전 프로토타입의 v4 데이터는 별도 이관이 필요합니다.</p></div>
         </Modal>;
         if(modal.type==='import')return <Modal {...shared} title="백업 파일을 가져올까요?" description="현재 데이터가 파일 내용으로 교체됩니다. 직전 작업 되돌리기로 복원할 수 있어요."><div className="text-xs text-muted mb-5">커리큘럼 {modal.parsed.curricula.length}개 · 학습 {modal.parsed.tasks.length}개 · 일정 {modal.parsed.slots.length}개</div><Button primary className="w-full" onClick={()=>{setUndo(clone(data));setData({...modal.parsed,session:null,revision:data.revision+1});close();notify('백업을 가져왔어요. 진행 중이던 타이머는 재개하지 않았어요.');}}>현재 데이터를 백업으로 교체</Button></Modal>;
-        if(modal.type==='deleteTask')return <Modal {...shared} title="이 학습을 삭제할까요?" description="이 학습의 일정과 기록이 함께 삭제됩니다. 백업을 권장해요.">
+        if(modal.type==='deleteTask')return <Modal {...shared} title="이 학습을 삭제할까요?" description="예정된 일정은 취소되고, 완료 기록은 보관됩니다.">
           <div className="flex gap-3"><Button className="flex-1" onClick={close}>취소</Button><Button className="flex-1 !text-red-700" onClick={()=>mutate(d=>{
             if(d.session&&d.slots.some(s=>s.id===d.session.slotId&&s.task===modal.id))throw new Error('진행 중인 타이머를 먼저 종료해 주세요.');
-            d.tasks=d.tasks.filter(t=>t.id!==modal.id);d.slots=d.slots.filter(s=>s.task!==modal.id);d.tasks.forEach(t=>{if(t.pre===modal.id)t.pre='';});
-          },'학습을 삭제했어요. 되돌리기로 복구할 수 있어요.')}>삭제</Button></div>
+            d.tasks=d.tasks.map(t=>t.id===modal.id?{...t,archived:true}:t);d.slots=d.slots.map(s=>s.task===modal.id&&s.status==='PLANNED'?{...s,status:'CANCELLED',cancelReason:'TASK_ARCHIVED'}:s);d.tasks.forEach(t=>{if(t.pre===modal.id)t.pre='';});
+          },'학습을 삭제했어요. 완료 기록은 보관되고, 예정된 일정은 취소됐어요.')}>삭제</Button></div>
         </Modal>;
+        if(modal.type==='deleteAccount')return <Modal {...shared} title="계정을 삭제할까요?" description="계정과 모든 학습 데이터가 영구 삭제되며 되돌릴 수 없어요."><DeleteAccountForm/></Modal>;
         if(modal.type==='reset')return <Modal {...shared} title="모든 학습 데이터를 지울까요?" description="커리큘럼, 학습, 일정, 기록, 세이브가 모두 삭제됩니다. 직전 상태는 되돌리기로 복구할 수 있어요.">
           <div className="flex gap-3"><Button className="flex-1" onClick={close}>취소</Button><Button className="flex-1 !text-red-700" onClick={()=>{const fresh=createInitial();setUndo(clone(data));setData({...fresh,revision:data.revision+1});close();notify('데이터를 초기화했어요. 되돌리기로 복구할 수 있어요.');}}>초기화</Button></div>
         </Modal>;
-        if(modal.type==='deleteCourse'||modal.type==='deleteFixed')return <Modal {...shared} title="정말 삭제할까요?" description={modal.type==='deleteCourse'?'이 커리큘럼의 학습과 일정·기록을 함께 삭제합니다. 백업을 권장해요.':'고정 일정이 학습 가능 시간에서 더 이상 제외되지 않습니다.'}>
+        if(modal.type==='deleteCourse'||modal.type==='deleteFixed')return <Modal {...shared} title="정말 삭제할까요?" description={modal.type==='deleteCourse'?'이 커리큘럼의 학습은 보관되고, 예정된 일정은 취소됩니다. 완료 기록은 그대로 남아요.':'고정 일정이 학습 가능 시간에서 더 이상 제외되지 않습니다.'}>
           <div className="flex gap-3"><Button className="flex-1" onClick={close}>취소</Button><Button className="flex-1 !text-red-700" onClick={()=>mutate(d=>{
             if(modal.type==='deleteFixed')d.fixed=d.fixed.filter(f=>f.id!==modal.id);
             else{
               const ids=d.tasks.filter(t=>t.cur===modal.id).map(t=>t.id);
               if(d.session&&d.slots.some(s=>s.id===d.session.slotId&&ids.includes(s.task)))throw new Error('진행 중인 세션을 먼저 종료해 주세요.');
-              d.curricula=d.curricula.filter(c=>c.id!==modal.id);d.tasks=d.tasks.filter(t=>!ids.includes(t.id));d.slots=d.slots.filter(s=>!ids.includes(s.task));d.tasks.forEach(t=>{if(ids.includes(t.pre))t.pre='';});setCourseFilter('all');
+              d.curricula=d.curricula.map(c=>c.id===modal.id?{...c,archived:true}:c);d.tasks=d.tasks.map(t=>ids.includes(t.id)?{...t,archived:true}:t);d.slots=d.slots.map(s=>ids.includes(s.task)&&s.status==='PLANNED'?{...s,status:'CANCELLED',cancelReason:'TASK_ARCHIVED'}:s);d.tasks.forEach(t=>{if(ids.includes(t.pre))t.pre='';});setCourseFilter('all');
             }
           },'삭제했어요. 직전 작업 되돌리기로 복구할 수 있어요.')}>삭제</Button></div>
         </Modal>;
@@ -1096,7 +1137,7 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
       }
 
       if(!token)return <AuthScreen onAuthed={t=>{localStorage.setItem(TOKEN,t);setToken(t);}}/>;
-      const syncLabel={idle:'',saved:'서버에 저장됨',offline:'오프라인 · 연결되면 자동 저장',conflict:'다른 기기에서 먼저 바뀌었어요',error:'저장하지 못했어요. 다시 시도합니다'}[sync];
+      const syncLabel={idle:'',loading:'',pending:'저장 중',saved:'서버에 저장됨',offline:'오프라인 · 연결되면 자동 저장',conflict:'다른 기기와 충돌했어요',error:'저장하지 못했어요. 다시 시도합니다'}[sync];
       return <div className="min-h-screen lg:grid lg:grid-cols-[224px_minmax(0,1fr)]">
         <div className="hidden lg:block sticky top-0 h-dvh"><Sidebar/></div>
         {mobile&&<div className="fixed inset-0 z-40 lg:hidden bg-ink/30" onClick={()=>setMobile(false)}><div className="w-[270px] max-w-[85vw] h-dvh overflow-y-auto" onClick={e=>e.stopPropagation()}><Sidebar/></div><button type="button" aria-label="메뉴 닫기" onClick={()=>setMobile(false)} className="absolute top-4 right-4 p-2 bg-white rounded-lg"><X className="w-5 h-5" aria-hidden="true"/></button></div>}
@@ -1115,7 +1156,7 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
 
           <div className="p-4 sm:p-7 lg:p-7 xl:px-8 max-w-[1700px] mx-auto">
             {storageError&&<div role="alert" className="mb-4 p-3 border border-red-200 bg-red-50 rounded-lg text-xs text-red-800">브라우저에 저장하지 못했어요. 데이터 백업에서 JSON 파일을 내보내 주세요.</div>}
-            {sync==='conflict'&&<div role="alert" className="mb-4 p-3 border border-amber-200 bg-amber-50 rounded-lg text-xs text-amber-900 flex flex-wrap items-center gap-3">다른 기기에서 먼저 바뀌어서 이 기기의 변경은 저장되지 않았어요. <button type="button" className="rounded-md bg-white border border-amber-300 px-2 py-1 font-semibold" onClick={()=>loadState()}>최신 데이터 불러오기</button></div>}
+            {sync==='conflict'&&<div role="alert" className="mb-4 p-3 border border-amber-200 bg-amber-50 rounded-lg text-xs text-amber-900 flex flex-wrap items-center gap-3">다른 기기에서 먼저 바뀌어서 이 기기의 변경이 아직 저장되지 않았어요. 변경 내용은 이 기기에 백업되어 있어요. <button type="button" className="rounded-md bg-white border border-amber-300 px-2 py-1 font-semibold" onClick={()=>restoreLocal()}>내 변경 복원</button><button type="button" className="rounded-md bg-white border border-amber-300 px-2 py-1 font-semibold" onClick={()=>keepServer()}>서버 버전 사용 (내 변경 버림)</button></div>}
             <div className="flex flex-wrap justify-between items-start gap-4">
               <div><div className="flex items-center gap-2"><h1 className="text-[24px] sm:text-[26px] font-semibold tracking-tight leading-snug">{NAV.find(n=>n.id===view)?.label}</h1><span className="text-[10px] px-2 py-1 border border-[#e3dbf3] text-brand rounded-full bg-[#f6f2fc]">나의 루틴</span></div><p className="text-xs text-muted mt-2">무리하지 않고, 멈추지 않고. 나만의 속도로 쌓아 가세요.</p></div>
               <div className="flex gap-2"><Button icon={RefreshCw} onClick={openPreview}>자동 배치</Button><Button primary icon={Plus} onClick={()=>setModal({type:'task'})}>학습 추가</Button></div>
@@ -1150,7 +1191,7 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
 
             <footer className="mt-6 flex flex-wrap gap-2 justify-between text-[10px] text-muted">
               <span>오늘의 작은 실천이 내일의 실력이 됩니다.</span><button type="button" className="hover:text-brand flex items-center gap-1" onClick={()=>setModal({type:'policies'})}><Lock className="w-2.5 h-2.5" aria-hidden="true"/>서버 저장 · v3</button>
-              <button type="button" className="hover:text-brand" onClick={logout}>로그아웃</button>
+              <button type="button" className="hover:text-brand" onClick={logout}>로그아웃</button><button type="button" className="hover:text-red-700" onClick={()=>setModal({type:'deleteAccount'})}>계정 삭제</button>
             </footer>
           </div>
         </main>

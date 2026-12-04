@@ -24,3 +24,11 @@ CREATE TABLE IF NOT EXISTS user_documents (
     data           jsonb NOT NULL,
     updated_at     timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS login_attempts (
+    attempt_id bigserial PRIMARY KEY,
+    username   text NOT NULL,
+    failed_at  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS login_attempts_user_time_idx ON login_attempts (username, failed_at);
