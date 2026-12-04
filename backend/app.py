@@ -19,6 +19,8 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
 from psycopg.types.json import Json
+
+import relational as R
 from pydantic import BaseModel, Field
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/curriculum_routine")
@@ -55,6 +57,7 @@ def connect():
         with conn.transaction():
             conn.execute("SELECT pg_advisory_xact_lock(424242)")
             conn.execute(SCHEMA_SQL)
+            R.ensure_cr_schema(conn)
         _schema_ready = True
     return conn
 
@@ -213,6 +216,7 @@ def register(body: Credentials):
             ).fetchone()
             if not row:
                 raise HTTPException(status_code=409, detail="이미 사용 중인 아이디예요.")
+            R.ensure_user(conn, row["user_id"], username)
             token = issue_token(conn, row["user_id"])
     return {"token": token, "username": username}
 
@@ -237,6 +241,7 @@ def login(body: Credentials):
                 conn.execute("INSERT INTO login_attempts (username) VALUES (%s)", (username,))
             else:
                 conn.execute("DELETE FROM login_attempts WHERE username = %s", (username,))
+                R.ensure_user(conn, user["user_id"], username)
                 token = issue_token(conn, user["user_id"])
     if not valid:
         raise HTTPException(status_code=401, detail="아이디 또는 비밀번호가 맞지 않아요.")
@@ -260,20 +265,33 @@ def delete_account(body: PasswordConfirm, user_id=Depends(current_user_id)):
                 raise HTTPException(status_code=401, detail="비밀번호가 맞지 않아요.")
             conn.execute("DELETE FROM login_attempts WHERE username = %s", (user["username"],))
             conn.execute("DELETE FROM users WHERE user_id = %s", (user_id,))
+            conn.execute("DELETE FROM cr.users WHERE user_id = %s", (user_id,))
     return {"deleted": True}
 
 
 # ───────── 학습 상태 API ─────────
+def ensure_migrated(conn, uid):
+    if R._state(conn, uid, "migrated"):
+        return
+    row = conn.execute("SELECT data FROM user_documents WHERE user_id = %s", (uid,)).fetchone()
+    try:
+        if row:
+            R.save_document(conn, uid, row["data"])
+    except R.RelationalError as exc:
+        raise HTTPException(status_code=422, detail=f"기존 데이터를 옮기지 못했어요: {exc}")
+    R._set_state(conn, uid, "migrated", True)
+
+
 @app.get("/api/v1/state")
 def get_state(user_id=Depends(current_user_id)):
     with connect() as conn:
-        row = conn.execute(
-            "SELECT revision, data FROM user_documents WHERE user_id = %s", (user_id,)
-        ).fetchone()
-    if not row:
-        return {"data": None}
-    return {"data": row["data"], "revision": row["revision"]}
-
+        with conn.transaction():
+            ensure_migrated(conn, user_id)
+            row = conn.execute("SELECT revision FROM user_documents WHERE user_id = %s", (user_id,)).fetchone()
+            if not row:
+                return {"data": None}
+            doc = R.load_document(conn, user_id, row["revision"])
+    return {"data": doc, "revision": row["revision"]}
 
 # ───────── 배치 규칙 (화면 규칙과 동일, 이번 저장으로 새로 생긴 위반만 거부) ─────────
 def _day_capacity(d: dict, day: str) -> int:
@@ -368,17 +386,9 @@ def put_state(
                 if done:
                     return done["response"]
             current = conn.execute(
-                "SELECT revision, data FROM user_documents WHERE user_id = %s FOR UPDATE", (user_id,)
+                "SELECT revision FROM user_documents WHERE user_id = %s FOR UPDATE", (user_id,)
             ).fetchone()
-            if current is None:
-                problem = transition_violation(body.data, None)
-                if problem:
-                    raise HTTPException(status_code=422, detail=problem)
-                conn.execute(
-                    "INSERT INTO user_documents (user_id, revision, data) VALUES (%s, %s, %s)",
-                    (user_id, new_revision, Json(body.data)),
-                )
-            else:
+            if current is not None:
                 if base != current["revision"]:
                     raise HTTPException(
                         status_code=409,
@@ -386,9 +396,24 @@ def put_state(
                     )
                 if new_revision <= current["revision"]:
                     raise HTTPException(status_code=422, detail="revision은 기존보다 커야 해요.")
-                problem = transition_violation(body.data, current["data"])
-                if problem:
-                    raise HTTPException(status_code=422, detail=problem)
+                ensure_migrated(conn, user_id)
+                old = R.load_document(conn, user_id, current["revision"])
+            else:
+                old = None
+            problem = transition_violation(body.data, old)
+            if problem:
+                raise HTTPException(status_code=422, detail=problem)
+            try:
+                R.save_document(conn, user_id, body.data)
+            except R.RelationalError as exc:
+                raise HTTPException(status_code=422, detail=str(exc))
+            if current is None:
+                conn.execute(
+                    "INSERT INTO user_documents (user_id, revision, data) VALUES (%s, %s, %s)",
+                    (user_id, new_revision, Json(body.data)),
+                )
+                R._set_state(conn, user_id, "migrated", True)
+            else:
                 conn.execute(
                     "UPDATE user_documents SET revision = %s, data = %s, updated_at = now() WHERE user_id = %s",
                     (new_revision, Json(body.data), user_id),

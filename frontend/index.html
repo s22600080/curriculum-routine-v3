@@ -577,8 +577,8 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
       }
       const ledger=(d,label,amount)=>{
         if(d.save+amount<0)throw new Error('세이브 잔액이 부족해요.');
-        d.save=Math.min(240,d.save+amount);
-        d.ledger.unshift({id:uid(),label,amount,day:today});
+        const before=d.save;d.save=Math.min(240,d.save+amount);const applied=d.save-before;
+        if(applied)d.ledger.unshift({id:uid(),label,amount:applied,day:today});
       };
       const todaySlots=data.slots.filter(s=>s.day===today&&s.status!=='CANCELLED').sort((a,b)=>a.start-b.start);
       const weekly=data.slots.filter(s=>s.day>=week&&s.day<=days[6]&&s.status!=='CANCELLED');
