@@ -9,7 +9,10 @@ curriculum_routine_v3/
 ├─ backend/
 │  ├─ app.py          FastAPI 서버 (인증, 상태 저장, 검증, 프론트 제공)
 │  ├─ schema.sql      PostgreSQL 스키마 (서버 시작 시 자동 적용)
-│  └─ requirements.txt
+├─ requirements.txt
+├─ api/             Vercel 진입점
+├─ database/        통합 명세 v2.1 SQL
+├─ docs/            전환·API 설계 문서
 └─ frontend/
    ├─ index.html      React 앱 (단일 파일)
    ├─ sw.js           서비스 워커 (오프라인 캐시)
@@ -45,7 +48,7 @@ PWA 설치와 서비스 워커는 `http://localhost` 또는 `https://` 에서 �
 
 ## 데이터 동기화 방식
 
-- 학습 데이터는 한 계정당 하나의 상태 문서(schema 21)로 저장됩니다.
+- 웹 화면은 상태 문서(schema 21)를 주고받지만, 서버는 학습 데이터를 `cr` 관계형 테이블로 저장합니다. `public.user_documents`는 revision 및 레거시 백업에 사용합니다. 도메인별 API 전환은 아직 완료되지 않았습니다.
 - 저장할 때 마지막으로 받은 `revision`을 함께 보내며, 서버 값과 다르면 `409`로 거부합니다.
   다른 기기에서 먼저 바뀐 경우 화면에서 "최신 데이터 불러오기"로 서버 값을 받을 수 있습니다.
 - 연결이 끊기면 변경은 브라우저에 남고, 다시 연결되면 자동으로 저장합니다.
@@ -56,4 +59,6 @@ PWA 설치와 서비스 워커는 `http://localhost` 또는 `https://` 에서 �
 - React, Babel, Tailwind는 CDN에서 불러옵니다. 서비스 워커는 처음 방문 후에 캐시하므로, 첫 방문은 인터넷 연결이 필요합니다.
 - `icon.svg` 하나만 사용합니다. 일부 기기의 홈 화면 아이콘은 PNG가 필요할 수 있습니다.
 - 푸시 알림, AI 코치, 자원 검증은 아직 구현되지 않았습니다.
-- 구 v2.1 백엔드의 관계형 테이블(slots, execution_logs 등)과 규칙 엔진은 이 버전에 포함되지 않았습니다. 상태 문서 단위로 검증하며, 세부 불변식은 프론트엔드 규칙에 따릅니다.
+- 세부 규칙 전부가 서버에서 강제되는 것은 아닙니다. 현행 구현과 남은 범위는 `docs/MIGRATION_PLAN.md`, 도메인별 API 전환 방향은 `docs/API_TRANSITION.md`를 참고하세요.
+- 개인정보 처리방침(`frontend/privacy.html`)은 검토·확정 전 **초안**입니다.
+- 이메일 인증·비밀번호 재설정은 아직 없습니다. Resend 키와 검증된 발신 도메인이 준비되어야 발송을 검증할 수 있습니다.
