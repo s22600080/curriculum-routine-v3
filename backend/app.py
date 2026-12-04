@@ -52,8 +52,9 @@ def connect():
     global _schema_ready
     conn = psycopg.connect(DATABASE_URL, row_factory=dict_row)
     if not _schema_ready:
-        conn.execute(SCHEMA_SQL)
-        conn.commit()
+        with conn.transaction():
+            conn.execute("SELECT pg_advisory_xact_lock(424242)")
+            conn.execute(SCHEMA_SQL)
         _schema_ready = True
     return conn
 
