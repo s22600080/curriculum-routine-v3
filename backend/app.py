@@ -109,12 +109,20 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def issue_token(conn, user_id) -> str:
+def device_label(request: Request) -> str:
+    ua = request.headers.get("user-agent", "")
+    for key, name in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Windows", "Windows PC"), ("Macintosh", "Mac"), ("Linux", "Linux")):
+        if key in ua:
+            return name
+    return "알 수 없는 기기"
+
+
+def issue_token(conn, user_id, device: str = "알 수 없는 기기") -> str:
     token = secrets.token_urlsafe(32)
     expires = datetime.now(timezone.utc) + timedelta(days=TOKEN_DAYS)
     conn.execute(
-        "INSERT INTO auth_tokens (token_hash, user_id, expires_at) VALUES (%s, %s, %s)",
-        (token_hash(token), user_id, expires),
+        "INSERT INTO auth_tokens (token_hash, user_id, expires_at, device_label) VALUES (%s, %s, %s, %s)",
+        (token_hash(token), user_id, expires, device),
     )
     return token
 
@@ -203,7 +211,7 @@ class StateWrite(BaseModel):
 
 # ───────── 인증 API ─────────
 @app.post("/api/v1/auth/register", status_code=201)
-def register(body: Credentials):
+def register(body: Credentials, request: Request):
     username = body.username.strip().lower()
     if not USERNAME_RE.match(username):
         raise HTTPException(status_code=422, detail="아이디는 영문 소문자·숫자·_ 2~20자로 입력해 주세요.")
@@ -217,12 +225,12 @@ def register(body: Credentials):
             if not row:
                 raise HTTPException(status_code=409, detail="이미 사용 중인 아이디예요.")
             R.ensure_user(conn, row["user_id"], username)
-            token = issue_token(conn, row["user_id"])
+            token = issue_token(conn, row["user_id"], device_label(request))
     return {"token": token, "username": username}
 
 
 @app.post("/api/v1/auth/login")
-def login(body: Credentials):
+def login(body: Credentials, request: Request):
     username = body.username.strip().lower()
     with connect() as conn:
         with conn.transaction():
@@ -242,7 +250,7 @@ def login(body: Credentials):
             else:
                 conn.execute("DELETE FROM login_attempts WHERE username = %s", (username,))
                 R.ensure_user(conn, user["user_id"], username)
-                token = issue_token(conn, user["user_id"])
+                token = issue_token(conn, user["user_id"], device_label(request))
     if not valid:
         raise HTTPException(status_code=401, detail="아이디 또는 비밀번호가 맞지 않아요.")
     return {"token": token, "username": username}
@@ -254,6 +262,56 @@ def logout(authorization: Optional[str] = Header(None)):
         with connect() as conn:
             conn.execute("DELETE FROM auth_tokens WHERE token_hash = %s", (token_hash(authorization[7:]),))
     return {"ok": True}
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=200)
+    new_password: str = Field(..., min_length=8, max_length=200)
+
+
+@app.get("/api/v1/auth/sessions")
+def list_sessions(authorization: Optional[str] = Header(None), user_id=Depends(current_user_id)):
+    current = token_hash(authorization[7:])
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT token_hash, device_label, created_at, expires_at FROM auth_tokens "
+            "WHERE user_id = %s AND expires_at > now() ORDER BY created_at DESC", (user_id,)
+        ).fetchall()
+    return {"sessions": [{
+        "id": r["token_hash"], "device": r["device_label"] or "알 수 없는 기기",
+        "created_at": r["created_at"].isoformat(), "expires_at": r["expires_at"].isoformat(),
+        "current": r["token_hash"] == current,
+    } for r in rows]}
+
+
+@app.delete("/api/v1/auth/sessions/{session_id}")
+def revoke_session(session_id: str, user_id=Depends(current_user_id)):
+    with connect() as conn:
+        done = conn.execute("DELETE FROM auth_tokens WHERE token_hash = %s AND user_id = %s RETURNING token_hash",
+                            (session_id, user_id)).fetchone()
+    if not done:
+        raise HTTPException(status_code=404, detail="해당 기기 로그인을 찾을 수 없어요.")
+    return {"revoked": True}
+
+
+@app.post("/api/v1/auth/logout-all")
+def logout_all(user_id=Depends(current_user_id)):
+    with connect() as conn:
+        conn.execute("DELETE FROM auth_tokens WHERE user_id = %s", (user_id,))
+    return {"revoked": True}
+
+
+@app.post("/api/v1/auth/password")
+def change_password(body: PasswordChange, authorization: Optional[str] = Header(None), user_id=Depends(current_user_id)):
+    current = token_hash(authorization[7:])
+    with connect() as conn:
+        with conn.transaction():
+            user = conn.execute("SELECT password_hash FROM users WHERE user_id = %s", (user_id,)).fetchone()
+            if not user or not verify_password(body.current_password, user["password_hash"]):
+                raise HTTPException(status_code=401, detail="현재 비밀번호가 맞지 않아요.")
+            conn.execute("UPDATE users SET password_hash = %s WHERE user_id = %s", (hash_password(body.new_password), user_id))
+            conn.execute("DELETE FROM auth_tokens WHERE user_id = %s AND token_hash <> %s", (user_id, current))
+    return {"changed": True}
 
 
 @app.delete("/api/v1/auth/account")

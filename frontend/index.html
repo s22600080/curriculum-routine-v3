@@ -435,7 +435,51 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
           {error&&<p role="alert" className="text-xs text-red-700">{error}</p>}
           <button type="submit" disabled={busy} className="w-full rounded-lg bg-brand text-white py-2 text-sm font-semibold">{mode==='login'?'로그인':'가입하고 시작하기'}</button>
           <button type="button" className="w-full text-xs text-brand hover:underline" onClick={()=>{setMode(mode==='login'?'register':'login');setError('');}}>{mode==='login'?'계정이 없나요? 가입하기':'이미 계정이 있나요? 로그인'}</button>
+          <a href="/privacy.html" className="block text-center text-[11px] text-muted hover:underline">개인정보 처리방침</a>
         </form>
+      </div>;
+    }
+
+    function SecurityPanel(){
+      const [sessions,setSessions]=useState(null);
+      const [msg,setMsg]=useState('');
+      const [cur,setCur]=useState('');
+      const [next,setNext]=useState('');
+      async function load(){
+        try{const r=await fetch('/api/v1/auth/sessions',{headers:authHeaders()});if(r.ok){const b=await r.json();setSessions(b.sessions);}}catch(e){}
+      }
+      useEffect(()=>{load();},[]);
+      async function revoke(id){
+        const r=await fetch('/api/v1/auth/sessions/'+encodeURIComponent(id),{method:'DELETE',headers:authHeaders()});
+        if(r.ok)load();else setMsg('로그아웃하지 못했어요.');
+      }
+      function endEverywhere(){
+        fetch('/api/v1/auth/logout-all',{method:'POST',headers:authHeaders()}).catch(()=>{});
+        ['curriculum-routine-token','curriculum-routine-react-v21','curriculum-routine-base','curriculum-routine-conflict-backup'].forEach(k=>localStorage.removeItem(k));
+        location.reload();
+      }
+      async function changePassword(e){
+        e.preventDefault();setMsg('');
+        const r=await fetch('/api/v1/auth/password',{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify({current_password:cur,new_password:next})});
+        const b=await r.json().catch(()=>({}));
+        if(r.ok){setMsg('비밀번호를 바꿨어요. 다른 기기의 로그인은 모두 종료됐어요.');setCur('');setNext('');load();}
+        else setMsg(typeof b.message==='string'?b.message:'변경하지 못했어요.');
+      }
+      return <div className="space-y-6">
+        <section>
+          <h3 className="text-xs font-semibold mb-2">로그인된 기기</h3>
+          {sessions===null?<p className="text-xs text-muted">불러오는 중…</p>:<ul className="divide-y divide-line">{sessions.map(s=><li key={s.id} className="py-2 flex justify-between items-center text-xs"><span>{s.device}{s.current?' (이 기기)':''}<span className="block text-[10px] text-muted">{new Date(s.created_at).toLocaleString('ko-KR')} 로그인</span></span>{!s.current&&<button type="button" className="text-red-700 hover:underline" onClick={()=>revoke(s.id)}>로그아웃</button>}</li>)}</ul>}
+          <Button className="w-full mt-3" onClick={endEverywhere}>모든 기기에서 로그아웃</Button>
+        </section>
+        <section>
+          <h3 className="text-xs font-semibold mb-2">비밀번호 변경</h3>
+          <form onSubmit={changePassword} className="space-y-2">
+            <input type="password" aria-label="현재 비밀번호" value={cur} onChange={e=>setCur(e.target.value)} autoComplete="current-password" required className="w-full border border-line rounded-lg px-3 py-2 text-sm text-ink"/>
+            <input type="password" aria-label="새 비밀번호 (8자 이상)" value={next} onChange={e=>setNext(e.target.value)} autoComplete="new-password" required minLength={8} className="w-full border border-line rounded-lg px-3 py-2 text-sm text-ink"/>
+            <Button primary type="submit" className="w-full">비밀번호 바꾸기</Button>
+            {msg&&<p role="status" className="text-xs text-muted">{msg}</p>}
+          </form>
+        </section>
       </div>;
     }
 
@@ -1120,6 +1164,7 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
             d.tasks=d.tasks.map(t=>t.id===modal.id?{...t,archived:true}:t);d.slots=d.slots.map(s=>s.task===modal.id&&s.status==='PLANNED'?{...s,status:'CANCELLED',cancelReason:'TASK_ARCHIVED'}:s);d.tasks.forEach(t=>{if(t.pre===modal.id)t.pre='';});
           },'학습을 삭제했어요. 완료 기록은 보관되고, 예정된 일정은 취소됐어요.')}>삭제</Button></div>
         </Modal>;
+        if(modal.type==='security')return <Modal {...shared} title="보안 · 로그인 기기" description="로그인된 기기를 확인하고, 필요하면 로그아웃하거나 비밀번호를 바꿀 수 있어요."><SecurityPanel/></Modal>;
         if(modal.type==='deleteAccount')return <Modal {...shared} title="계정을 삭제할까요?" description="계정과 모든 학습 데이터가 영구 삭제되며 되돌릴 수 없어요."><DeleteAccountForm/></Modal>;
         if(modal.type==='reset')return <Modal {...shared} title="모든 학습 데이터를 지울까요?" description="커리큘럼, 학습, 일정, 기록, 세이브가 모두 삭제됩니다. 직전 상태는 되돌리기로 복구할 수 있어요.">
           <div className="flex gap-3"><Button className="flex-1" onClick={close}>취소</Button><Button className="flex-1 !text-red-700" onClick={()=>{const fresh=createInitial();setUndo(clone(data));setData({...fresh,revision:data.revision+1});close();notify('데이터를 초기화했어요. 되돌리기로 복구할 수 있어요.');}}>초기화</Button></div>
@@ -1192,7 +1237,7 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
 
             <footer className="mt-6 flex flex-wrap gap-2 justify-between text-[10px] text-muted">
               <span>오늘의 작은 실천이 내일의 실력이 됩니다.</span><button type="button" className="hover:text-brand flex items-center gap-1" onClick={()=>setModal({type:'policies'})}><Lock className="w-2.5 h-2.5" aria-hidden="true"/>서버 저장 · v3</button>
-              <button type="button" className="hover:text-brand" onClick={logout}>로그아웃</button><button type="button" className="hover:text-red-700" onClick={()=>setModal({type:'deleteAccount'})}>계정 삭제</button>
+              <button type="button" className="hover:text-brand" onClick={logout}>로그아웃</button><button type="button" className="hover:text-brand" onClick={()=>setModal({type:'security'})}>보안·기기</button><a href="/privacy.html" className="hover:text-brand">개인정보 처리방침</a><button type="button" className="hover:text-red-700" onClick={()=>setModal({type:'deleteAccount'})}>계정 삭제</button>
             </footer>
           </div>
         </main>

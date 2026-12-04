@@ -40,3 +40,5 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
     created_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (user_id, idem_key)
 );
+
+ALTER TABLE auth_tokens ADD COLUMN IF NOT EXISTS device_label text;
