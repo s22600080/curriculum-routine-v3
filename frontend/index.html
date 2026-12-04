@@ -550,6 +550,7 @@ img[data-img-fadein]{animation:weeai-img-fade .35s ease-out}
           const r=await fetch('/api/v1/state',{method:'PUT',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify({base_revision:serverRev.current,data:snap})});
           if(r.status===401){sessionEnded();}
           else if(r.status===409){backupSet(snap);serverRev.current=null;setSync('conflict');}
+          else if(r.status===422){const body=await r.json().catch(()=>({}));setSync('error');notify(typeof body.message==='string'?body.message:'배치 규칙에 어긋나 저장하지 못했어요. 변경을 되돌려 주세요.');}
           else if(!r.ok){setSync('error');}
           else{serverRev.current=snap.revision;baseSet(snap.revision);localStorage.removeItem(CONFLICT_KEY);setSync('saved');again=true;}
         }catch(e){setSync('offline');}

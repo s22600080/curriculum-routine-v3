@@ -6,7 +6,7 @@ import os
 import re
 import secrets
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
@@ -274,39 +274,131 @@ def get_state(user_id=Depends(current_user_id)):
     return {"data": row["data"], "revision": row["revision"]}
 
 
+# ───────── 배치 규칙 (화면 규칙과 동일, 이번 저장으로 새로 생긴 위반만 거부) ─────────
+def _day_capacity(d: dict, day: str) -> int:
+    if (d.get("rest") or {}).get(day):
+        return 0
+    if d.get("mode") == "recovery":
+        return 30
+    idx = (date.fromisoformat(day).weekday() + 1) % 7
+    value = d["settings"]["days"][idx]
+    if value:
+        return value
+    return d["settings"]["weekend"] if idx in (0, 6) else d["settings"]["cap"]
+
+
+def rule_violations(d: dict) -> set:
+    v = set()
+    brk = d["settings"]["break"]
+    for key in ("curricula", "tasks", "slots", "fixed"):
+        ids = [x.get("id") for x in d.get(key, [])]
+        if len(ids) != len(set(ids)):
+            v.add(f"duplicate:{key}")
+    used = {}
+    for s in d["slots"]:
+        if s["status"] == "CANCELLED":
+            continue
+        amount = s["dur"] if s["status"] == "PLANNED" else (s.get("actual") or 0)
+        used[s["task"]] = used.get(s["task"], 0) + amount
+    for t in d["tasks"]:
+        if used.get(t["id"], 0) > t["total"]:
+            v.add(f"total:{t['id']}")
+        seen, cur, steps = set(), t.get("pre"), 0
+        while cur and steps <= len(d["tasks"]):
+            if cur == t["id"]:
+                v.add(f"cycle:{t['id']}")
+                break
+            if cur in seen:
+                break
+            seen.add(cur)
+            nxt = next((x.get("pre") for x in d["tasks"] if x.get("id") == cur), None)
+            cur, steps = nxt, steps + 1
+    by_day = {}
+    for s in d["slots"]:
+        if s["status"] in ("CANCELLED", "MISSED"):
+            continue
+        by_day.setdefault(s["day"], []).append(s)
+    for day, items in by_day.items():
+        items.sort(key=lambda s: s["start"])
+        for i, a in enumerate(items):
+            for b in items[i + 1:]:
+                if b["start"] >= a["start"] + a["dur"] + brk:
+                    break
+                v.add(f"overlap:{a['id']}:{b['id']}")
+        load = sum(s["dur"] for s in items)
+        if load > _day_capacity(d, day) + 30:
+            v.add(f"capacity:{day}")
+    return v
+
+
+def transition_violation(new: dict, old: Optional[dict]) -> Optional[str]:
+    added = rule_violations(new) - (rule_violations(old) if old else set())
+    if added:
+        return "배치 규칙에 어긋나는 변경이에요: " + ", ".join(sorted(added)[:3])
+    return None
+
+
 @app.put("/api/v1/state")
-def put_state(body: StateWrite, user_id=Depends(current_user_id)):
+def put_state(
+    body: StateWrite,
+    user_id=Depends(current_user_id),
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+    if_match: Optional[str] = Header(None, alias="If-Match"),
+):
     error = validate_state(body.data)
     if error:
         raise HTTPException(status_code=422, detail=error)
-    payload = json.dumps(body.data)
-    if len(payload.encode("utf-8")) > MAX_STATE_BYTES:
+    if len(json.dumps(body.data).encode("utf-8")) > MAX_STATE_BYTES:
         raise HTTPException(status_code=413, detail="학습 데이터가 너무 커요.")
+    base = body.base_revision
+    if base is None and if_match is not None:
+        try:
+            base = int(if_match.strip('"'))
+        except ValueError:
+            raise HTTPException(status_code=400, detail="If-Match 값이 올바르지 않아요.")
     new_revision = int(body.data["revision"])
     with connect() as conn:
         with conn.transaction():
+            if idempotency_key:
+                done = conn.execute(
+                    "SELECT response FROM idempotency_keys WHERE user_id = %s AND idem_key = %s",
+                    (user_id, idempotency_key),
+                ).fetchone()
+                if done:
+                    return done["response"]
             current = conn.execute(
-                "SELECT revision FROM user_documents WHERE user_id = %s FOR UPDATE", (user_id,)
+                "SELECT revision, data FROM user_documents WHERE user_id = %s FOR UPDATE", (user_id,)
             ).fetchone()
             if current is None:
+                problem = transition_violation(body.data, None)
+                if problem:
+                    raise HTTPException(status_code=422, detail=problem)
                 conn.execute(
                     "INSERT INTO user_documents (user_id, revision, data) VALUES (%s, %s, %s)",
                     (user_id, new_revision, Json(body.data)),
                 )
             else:
-                if body.base_revision != current["revision"]:
+                if base != current["revision"]:
                     raise HTTPException(
                         status_code=409,
                         detail="다른 기기에서 먼저 바뀌었어요. 최신 데이터를 불러와 주세요.",
                     )
                 if new_revision <= current["revision"]:
                     raise HTTPException(status_code=422, detail="revision은 기존보다 커야 해요.")
+                problem = transition_violation(body.data, current["data"])
+                if problem:
+                    raise HTTPException(status_code=422, detail=problem)
                 conn.execute(
                     "UPDATE user_documents SET revision = %s, data = %s, updated_at = now() WHERE user_id = %s",
                     (new_revision, Json(body.data), user_id),
                 )
-    return {"revision": new_revision}
-
+            response = {"revision": new_revision}
+            if idempotency_key:
+                conn.execute(
+                    "INSERT INTO idempotency_keys (user_id, idem_key, response) VALUES (%s, %s, %s)",
+                    (user_id, idempotency_key, Json(response)),
+                )
+    return response
 
 @app.get("/health")
 def health():

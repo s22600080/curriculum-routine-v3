@@ -32,3 +32,11 @@ CREATE TABLE IF NOT EXISTS login_attempts (
 );
 
 CREATE INDEX IF NOT EXISTS login_attempts_user_time_idx ON login_attempts (username, failed_at);
+
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+    user_id    uuid NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+    idem_key   text NOT NULL,
+    response   jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, idem_key)
+);
