@@ -1,41 +1,54 @@
-This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+﻿# Project Overview
+You are an expert Senior React Native & Full-Stack Engineer building an MVP for a university student career roadmap & contest matching app ("취업 커리큘럼 및 공모전 매칭 앱").
+Focus on writing clean, modular, type-safe, and production-ready code optimized for rapid iteration.
 
-## Expo has changed — do not trust your training data
+# Tech Stack
+- **Framework:** React Native with Expo (SDK 52+), TypeScript (Strict mode)
+- **Navigation:** Expo Router (File-based routing inside `app/` directory)
+- **Styling:** NativeWind v4 (Tailwind CSS for React Native)
+- **Backend & Auth:** Supabase (`@supabase/supabase-js` with `AsyncStorage` persistence)
+- **State Management:** TanStack Query (`@tanstack/react-query`) for server state, Zustand for client-side onboarding state
+- **Icons:** `lucide-react-native`
 
-Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
+# Directory Structure
+Maintain this strict folder architecture when creating or moving files:
+- `app/`: Expo Router screens (`(tabs)/`, `(auth)/`, `onboarding.tsx`, `_layout.tsx`)
+- `components/`: Reusable UI components (`ui/` for primitives, `roadmap/` for timeline cards, `activities/` for contest cards)
+- `lib/`: Core configs (`supabase.ts`, `utils.ts`, `constants.ts`)
+- `hooks/`: Custom React Query hooks (`useMissions.ts`, `useActivities.ts`, `useProfile.ts`)
+- `types/`: TypeScript interfaces & Supabase database types (`database.types.ts`)
+- `services/`: Pure business logic, specifically the backward curriculum generation engine (`curriculumEngine.ts`)
 
-1. Read the major version of the `expo` package in `package.json`.
-2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v<major>.0.0/`
-3. For anything else, fetch https://docs.expo.dev/llms.txt — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
+# Coding & Architecture Rules
+1. **TypeScript Strictness:** Always define explicit interfaces/types for props and data models. Never use `any`.
+2. **Exports:** Use named exports (`export function ComponentName() {}`) for all components and utilities. Use `export default` ONLY for route files inside `app/`.
+3. **Styling (NativeWind):**
+   - Use Tailwind utility classes via `className` exclusively. Avoid `StyleSheet.create` unless required for complex animations.
+   - Design System (Clean Korean EdTech/Fintech style - Toss / Linkareer aesthetic):
+     - Screen background: `bg-slate-50`
+     - Cards: `bg-white rounded-2xl p-4 border border-slate-100 shadow-sm`
+     - Primary accent: `blue-600` (`#2563EB`) | Text: `slate-900` (primary), `slate-500` (secondary)
+   - Wrap screen root containers with `SafeAreaView` from `react-native-safe-area-context`.
+4. **Data Layer Separation:**
+   - Never import or call `supabase` directly inside `app/` or `components/`. Encapsulate all DB queries and mutations inside `hooks/` using `@tanstack/react-query`.
+   - Implement optimistic updates when toggling mission status (`todo` -> `in_progress` -> `done`).
+   - Always render clean loading skeletons and error fallback states.
 
-## Commands
+# Core Business Logic (Domain Rules)
+1. **Semester Encoding:** Represent academic semesters as integers `1` through `8` (`1` = 1-1, `2` = 1-2, ..., `8` = 4-2, `9` = 졸업유예/취준생).
+2. **Backward Curriculum Algorithm (`services/curriculumEngine.ts`):**
+   - Input: `role`, `current_semester`, `completed_skill_tags`.
+   - Filter `curriculum_templates` matching the selected `role`, excluding items already covered by `completed_skill_tags`.
+   - For past templates (`recommended_semester < current_semester`):
+     - If `priority === 'MUST_HAVE'`, compress and reassign `assigned_semester = current_semester` so late starters catch up on essentials immediately.
+     - If `priority === 'OPTIONAL'`, drop them to prevent overwhelming the user.
+   - Keep future templates (`recommended_semester >= current_semester`) at their original `recommended_semester`.
+3. **Activity Matching:** Filter `activities` (contests/extracurriculars) by matching `role_tags` and `mission_tags` against the user's active (`todo` or `in_progress`) missions in their `current_semester`.
 
-Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
+# Localization & External Links
+- All user-facing UI copy, alerts, placeholders, and mock data must be written in natural, polite Korean (해요체).
+- Open external contest URLs using `expo-web-browser` (`WebBrowser.openBrowserAsync(url)`).
 
-```bash
-npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
-npx expo start              # start the dev server
-npx expo lint               # lint
-npx tsc --noEmit            # typecheck
-npx expo-doctor             # diagnose dependency and config issues
-npx expo install --fix      # fix incompatible package versions
-```
-
-Run lint and typecheck before declaring any task done.
-
-## Navigation & Routing
-
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
-
-## Building with EAS
-
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
-Docs: https://docs.expo.dev/eas/index.md
-
-## Rules
-
-- If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
-- Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+# Verification Workflow (OpenCode Agent Rules)
+- Before finishing any multi-file implementation, run `npx tsc --noEmit` via bash tool to verify there are no TypeScript errors.
+- Do not install unnecessary third-party UI libraries (like Paper or NativeBase); build lightweight components with NativeWind.
