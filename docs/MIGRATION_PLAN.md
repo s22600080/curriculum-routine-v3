@@ -3,7 +3,8 @@
 ## 현재 상태
 
 - 운영 DB의 `public` 스키마: 기존 서비스 테이블 (users, auth_tokens, user_documents, login_attempts, idempotency_keys). 실제 서비스가 읽고 쓰는 곳.
-- 운영 DB의 `cr` 스키마: 명세 DDL(`database/curriculum_routine_schema_v2.1.sql`) 적용 완료. 테이블 45개, ENUM 17개, 트리거 6개. 아직 아무 코드도 쓰지 않습니다.
+- 운영 DB의 `cr` 스키마: 명세 DDL(`database/curriculum_routine_schema_v2.1.sql`) 적용 완료. 테이블 45개, ENUM 17개, 트리거 6개.
+- `backend/relational.py`가 `cr` 스키마에 저장하고 읽습니다(저장·조회 모두 사용 중). `user_documents`는 revision 관리와 백업용으로 남깁니다.
 - 생성 스크립트: `backend/migrations/001_create_cr_schema.py` (멱등).
 
 ## 매핑 결정
@@ -46,7 +47,7 @@
 ## 남은 과제 (명세 기준)
 
 1. 명세 §12 엔드포인트별 API (현재는 문서 단위 저장만 제공).
-2. 이메일 인증, 비밀번호 재설정, 기기별 세션·강제 로그아웃 (§14).
+2. 이메일 인증, 비밀번호 재설정 (§14). 기기별 세션 조회·해제(`/api/v1/auth/sessions`)와 전체 로그아웃(`/api/v1/auth/logout-all`)은 이미 구현되어 있습니다.
 3. 개인정보 안내 문서와 출시 게이트 (§14, §16).
 4. §16 핵심 테스트 중 나머지 (경계 시각, 동시 세션, 자정 넘김 등).
 

@@ -1,0 +1,135 @@
+"""API tests against a real PostgreSQL (DATABASE_URL). CI runs them with a Postgres 16 service.
+
+Each test creates its own account and deletes it at the end.
+"""
+import copy
+import os
+import sys
+import uuid
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import app as api  # noqa: E402
+
+PASSWORD = "test-password-123"
+
+
+def base_doc(revision, save=50):
+    return {
+        "schema": 21,
+        "revision": revision,
+        "save": save,
+        "mode": "low",
+        "recovery": 1,
+        "settings": {
+            "cap": 120, "weekend": 90, "start": 540, "end": 1320, "break": 10, "max": 50,
+            "days": [0, 0, 0, 0, 0, 0, 0],
+        },
+        "rest": {},
+        "session": None,
+        "closed": [],
+        "curricula": [{"id": "c1", "name": "시험", "end": "2026-12-31", "color": "#4c7ef3"}],
+        "tasks": [{"id": "t1", "cur": "c1", "title": "기초", "total": 300, "chunk": 40, "position": 0}],
+        "slots": [],
+        "fixed": [],
+        "ledger": [],
+    }
+
+
+@pytest.fixture
+def client():
+    if not os.environ.get("DATABASE_URL"):
+        pytest.skip("DATABASE_URL is not set")
+    c = TestClient(api.app, raise_server_exceptions=False)
+    username = "t_" + uuid.uuid4().hex[:12]
+    r = c.post("/api/v1/auth/register", json={"username": username, "password": PASSWORD})
+    assert r.status_code == 201, r.text
+    c.headers["Authorization"] = "Bearer " + r.json()["token"]
+    c.username = username
+    yield c
+    c.request("DELETE", "/api/v1/auth/account", json={"password": PASSWORD})
+
+
+def put(client, data, base=None, key=None):
+    body = {"data": data}
+    if base is not None:
+        body["base_revision"] = base
+    headers = {}
+    if key is not None:
+        headers["Idempotency-Key"] = key
+    return client.put("/api/v1/state", json=body, headers=headers)
+
+
+def test_save_then_load_round_trip(client):
+    doc = base_doc(1)
+    assert put(client, doc, key="k-1").status_code == 200
+    got = client.get("/api/v1/state").json()
+    assert got["revision"] == 1
+    assert got["data"]["curricula"] == doc["curricula"]
+    assert got["data"]["tasks"] == doc["tasks"]
+    assert got["data"]["save"] == doc["save"]
+
+
+def test_same_key_same_body_replays_stored_response(client):
+    assert put(client, base_doc(1), key="k-same").json() == {"revision": 1}
+    first = put(client, base_doc(2, save=49), base=1, key="k-2")
+    assert first.status_code == 200
+    again = put(client, base_doc(2, save=49), base=1, key="k-2")
+    assert again.status_code == 200
+    assert again.json() == first.json()
+
+
+def test_same_key_different_body_is_rejected_with_409(client):
+    assert put(client, base_doc(1), key="k-a").status_code == 200
+    assert put(client, base_doc(2, save=40), base=1, key="k-b").status_code == 200
+    conflict = put(client, base_doc(2, save=10), base=1, key="k-b")
+    assert conflict.status_code == 409
+    assert "Idempotency-Key" in conflict.json()["message"]
+    assert client.get("/api/v1/state").json()["data"]["save"] == 40
+
+
+def test_legacy_key_row_without_fingerprint_keeps_old_behavior(client):
+    assert put(client, base_doc(1), key="k-first").status_code == 200
+    with api.connect() as conn:
+        user = conn.execute("SELECT user_id FROM users WHERE username = %s", (client.username,)).fetchone()
+        conn.execute(
+            "INSERT INTO idempotency_keys (user_id, idem_key, response, request_hash) VALUES (%s, %s, %s, NULL)",
+            (user["user_id"], "k-legacy", api.Json({"revision": 7})),
+        )
+    legacy = put(client, base_doc(9), base=1, key="k-legacy")
+    assert legacy.status_code == 200
+    assert legacy.json() == {"revision": 7}
+
+
+def test_stale_base_revision_is_rejected_with_409(client):
+    assert put(client, base_doc(1)).status_code == 200
+    assert put(client, base_doc(2), base=1).status_code == 200
+    stale = put(client, base_doc(3), base=1)
+    assert stale.status_code == 409
+
+
+def test_impossible_date_is_422_and_nothing_is_saved(client):
+    assert put(client, base_doc(1)).status_code == 200
+    bad = base_doc(2)
+    bad["curricula"][0]["end"] = "2026-02-30"
+    response = put(client, bad, base=1)
+    assert response.status_code == 422
+    assert client.get("/api/v1/state").json()["revision"] == 1
+
+
+def test_unexpected_server_error_is_500_with_message_and_no_change(client, monkeypatch):
+    assert put(client, base_doc(1)).status_code == 200
+
+    def boom(conn, user_id, doc):
+        raise RuntimeError("simulated failure")
+
+    monkeypatch.setattr(api.R, "save_document", boom)
+    response = put(client, base_doc(2), base=1)
+    assert response.status_code == 500
+    assert "잠시 후 다시" in response.json()["message"]
+    monkeypatch.undo()
+    assert client.get("/api/v1/state").json()["revision"] == 1
