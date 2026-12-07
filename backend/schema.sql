@@ -31,7 +31,10 @@ CREATE TABLE IF NOT EXISTS login_attempts (
     failed_at  timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE login_attempts ADD COLUMN IF NOT EXISTS ip text NOT NULL DEFAULT '';
+
 CREATE INDEX IF NOT EXISTS login_attempts_user_time_idx ON login_attempts (username, failed_at);
+CREATE INDEX IF NOT EXISTS login_attempts_ip_time_idx ON login_attempts (ip, failed_at);
 
 CREATE TABLE IF NOT EXISTS idempotency_keys (
     user_id    uuid NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,

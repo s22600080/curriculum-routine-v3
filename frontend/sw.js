@@ -1,4 +1,4 @@
-const CACHE = 'curriculum-routine-v3';
+const CACHE = 'curriculum-routine-v3-2';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
