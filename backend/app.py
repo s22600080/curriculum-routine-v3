@@ -1,4 +1,5 @@
 import hashlib
+import logging
 import hmac
 import json
 import math
@@ -46,6 +47,7 @@ ERROR_CODES = {
 }
 
 app = FastAPI(title="Curriculum Routine API", version="3.1.0")
+logger = logging.getLogger("curriculum_routine")
 hasher = PasswordHasher()
 # 없는 아이디도 같은 시간만큼 해시 검증을 해서 응답 시간으로 가입 여부가 드러나지 않게 한다.
 _DUMMY_HASH = hasher.hash("timing-equalizer-not-a-real-password")
@@ -87,6 +89,12 @@ async def http_exception_handler(request: Request, exc: HTTPException):
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     return error_response(422, "입력 값을 다시 확인해 주세요.", details=exc.errors())
+
+
+@app.exception_handler(Exception)
+async def unexpected_exception_handler(request: Request, exc: Exception):
+    logger.exception("unhandled error on %s %s", request.method, request.url.path)
+    return error_response(500, "서버에서 문제가 생겼어요. 잠시 후 다시 시도해 주세요.")
 
 
 # ───────── 비밀번호·토큰 ─────────
@@ -509,7 +517,7 @@ def put_state(
                 old = None
             try:
                 problem = transition_violation(body.data, old)
-            except (ValueError, KeyError, TypeError):
+            except ValueError:
                 raise HTTPException(status_code=422, detail="학습 데이터의 날짜나 시간을 해석할 수 없어요.")
             if problem:
                 raise HTTPException(status_code=422, detail=problem)
