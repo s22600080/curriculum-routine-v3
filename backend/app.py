@@ -159,6 +159,16 @@ def is_finite_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
+def is_valid_date(value: Any) -> bool:
+    if not isinstance(value, str) or not DATE_RE.match(value):
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
 def validate_state(d: Any) -> Optional[str]:
     if not isinstance(d, dict) or d.get("schema") != 21:
         return "schema 21 형식이 아니에요."
@@ -182,7 +192,7 @@ def validate_state(d: Any) -> Optional[str]:
     curricula = d["curricula"]
     if not all(
         isinstance(c, dict) and isinstance(c.get("id"), str) and isinstance(c.get("name"), str)
-        and isinstance(c.get("end"), str) and DATE_RE.match(c["end"])
+        and is_valid_date(c.get("end"))
         for c in curricula
     ):
         return "커리큘럼 정보가 올바르지 않아요."
@@ -201,9 +211,11 @@ def validate_state(d: Any) -> Optional[str]:
             return "학습 일정이 존재하지 않는 항목을 가리켜요."
         if s.get("status") not in STATUS_KEYS:
             return "학습 일정 상태가 올바르지 않아요."
-        if not (is_finite_number(s.get("start")) and is_finite_number(s.get("dur")) and s["dur"] > 0):
+        if not (is_finite_number(s.get("start")) and is_finite_number(s.get("dur"))):
             return "학습 일정 시간이 올바르지 않아요."
-        if not isinstance(s.get("day"), str) or not DATE_RE.match(s["day"]):
+        if not (0 <= s["start"] <= 1440 and 0 < s["dur"] <= 1440):
+            return "학습 일정 시간이 하루 범위를 벗어났어요."
+        if not is_valid_date(s.get("day")):
             return "학습 일정 날짜가 올바르지 않아요."
     return None
 
@@ -441,6 +453,11 @@ def transition_violation(new: dict, old: Optional[dict]) -> Optional[str]:
     return None
 
 
+def request_fingerprint(base: Optional[int], data: dict) -> str:
+    raw = json.dumps({"base": base, "data": data}, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
 @app.put("/api/v1/state")
 def put_state(
     body: StateWrite,
@@ -460,14 +477,20 @@ def put_state(
         except ValueError:
             raise HTTPException(status_code=400, detail="If-Match 값이 올바르지 않아요.")
     new_revision = int(body.data["revision"])
+    fingerprint = request_fingerprint(base, body.data)
     with connect() as conn:
         with conn.transaction():
             if idempotency_key:
                 done = conn.execute(
-                    "SELECT response FROM idempotency_keys WHERE user_id = %s AND idem_key = %s",
+                    "SELECT response, request_hash FROM idempotency_keys WHERE user_id = %s AND idem_key = %s",
                     (user_id, idempotency_key),
                 ).fetchone()
                 if done:
+                    if done["request_hash"] not in (None, fingerprint):
+                        raise HTTPException(
+                            status_code=409,
+                            detail="같은 Idempotency-Key로 다른 요청이 이미 처리됐어요.",
+                        )
                     return done["response"]
             current = conn.execute(
                 "SELECT revision FROM user_documents WHERE user_id = %s FOR UPDATE", (user_id,)
@@ -484,7 +507,10 @@ def put_state(
                 old = R.load_document(conn, user_id, current["revision"])
             else:
                 old = None
-            problem = transition_violation(body.data, old)
+            try:
+                problem = transition_violation(body.data, old)
+            except (ValueError, KeyError, TypeError):
+                raise HTTPException(status_code=422, detail="학습 데이터의 날짜나 시간을 해석할 수 없어요.")
             if problem:
                 raise HTTPException(status_code=422, detail=problem)
             try:
@@ -505,8 +531,8 @@ def put_state(
             response = {"revision": new_revision}
             if idempotency_key:
                 conn.execute(
-                    "INSERT INTO idempotency_keys (user_id, idem_key, response) VALUES (%s, %s, %s)",
-                    (user_id, idempotency_key, Json(response)),
+                    "INSERT INTO idempotency_keys (user_id, idem_key, response, request_hash) VALUES (%s, %s, %s, %s)",
+                    (user_id, idempotency_key, Json(response), fingerprint),
                 )
     return response
 

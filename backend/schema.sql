@@ -44,4 +44,6 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
     PRIMARY KEY (user_id, idem_key)
 );
 
+ALTER TABLE idempotency_keys ADD COLUMN IF NOT EXISTS request_hash text;
+
 ALTER TABLE auth_tokens ADD COLUMN IF NOT EXISTS device_label text;

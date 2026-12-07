@@ -22,6 +22,10 @@ jobs:
         run: python -m compileall -q backend api
       - name: Import FastAPI app (no DB needed)
         run: python -c "import sys; sys.path.insert(0, 'api'); import index; print('app loaded:', index.app.title)"
+      - name: Unit tests (validation, idempotency fingerprint)
+        run: |
+          pip install pytest
+          python -m pytest backend/tests/test_validation.py -q
 
   roundtrip:
     runs-on: ubuntu-latest
