@@ -62,3 +62,14 @@ PWA 설치와 서비스 워커는 `http://localhost` 또는 `https://` 에서 �
 - 세부 규칙 전부가 서버에서 강제되는 것은 아닙니다. 현행 구현과 남은 범위는 `docs/MIGRATION_PLAN.md`, 도메인별 API 전환 방향은 `docs/API_TRANSITION.md`를 참고하세요.
 - 개인정보 처리방침(`frontend/privacy.html`)은 검토·확정 전 **초안**입니다.
 - 이메일 인증·비밀번호 재설정은 아직 없습니다. Resend 키와 검증된 발신 도메인이 준비되어야 발송을 검증할 수 있습니다.
+
+## 관련 저장소 (같은 앱의 다른 구현)
+
+"커리큘럼 루틴"은 아래처럼 여러 방식으로 만들어져 있습니다. 어느 쪽을 이어서 개발할지 정하면 이 표의 상태 칸에 적어 두세요.
+
+| 저장소 | 구현 | 데이터 저장 | 상태 |
+|---|---|---|---|
+| [curriculum-routine-v3](https://github.com/s22600080/curriculum-routine-v3) | React(단일 HTML) + FastAPI + PostgreSQL, PWA | 서버(계정별, 여러 기기 동기화) | 배포 중 |
+| [curriculum-app](https://github.com/s22600080/curriculum-app) | Expo / React Native + Supabase | Supabase(익명 로그인) | 초기 단계 |
+| [unified-planner](https://github.com/s22600080/unified-planner) | 순수 JS 단일 HTML | 브라우저 `localStorage` | 배포 중 |
+| [mycurren](https://github.com/s22600080/mycurren) | 순수 JS 단일 HTML | 브라우저 `localStorage` | 배포 종료 |

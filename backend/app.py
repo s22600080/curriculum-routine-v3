@@ -29,7 +29,8 @@ FRONTEND_DIR = BASE_DIR.parent / "frontend"
 SCHEMA_PATH = BASE_DIR / "schema.sql"
 TOKEN_DAYS = 30
 MAX_STATE_BYTES = 2_000_000
-LOGIN_FAILURE_LIMIT = 10
+LOGIN_FAILURE_LIMIT = 10          # 같은 아이디 + 같은 IP에서의 실패 허용 횟수
+LOGIN_IP_FAILURE_LIMIT = 50       # 같은 IP 전체의 실패 허용 횟수 (여러 아이디 시도 차단)
 LOGIN_WINDOW_MINUTES = 15
 STATUS_KEYS = {"PLANNED", "DONE", "PARTIAL", "MISSED", "CANCELLED"}
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -46,6 +47,8 @@ ERROR_CODES = {
 
 app = FastAPI(title="Curriculum Routine API", version="3.1.0")
 hasher = PasswordHasher()
+# 없는 아이디도 같은 시간만큼 해시 검증을 해서 응답 시간으로 가입 여부가 드러나지 않게 한다.
+_DUMMY_HASH = hasher.hash("timing-equalizer-not-a-real-password")
 _schema_ready = False
 SCHEMA_SQL = SCHEMA_PATH.read_text(encoding="utf-8")
 
@@ -107,6 +110,17 @@ def verify_password(password: str, stored: str) -> bool:
 
 def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def client_ip(request: Request) -> str:
+    """Vercel/프록시 뒤에서의 클라이언트 IP. 헤더가 없으면 소켓 주소를 쓴다."""
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()[:64]
+    real = request.headers.get("x-real-ip", "").strip()
+    if real:
+        return real[:64]
+    return (request.client.host if request.client else "")[:64]
 
 
 def device_label(request: Request) -> str:
@@ -232,23 +246,35 @@ def register(body: Credentials, request: Request):
 @app.post("/api/v1/auth/login")
 def login(body: Credentials, request: Request):
     username = body.username.strip().lower()
+    ip = client_ip(request)
     with connect() as conn:
         with conn.transaction():
-            failures = conn.execute(
-                "SELECT count(*) AS n FROM login_attempts WHERE username = %s "
+            # 오래된 실패 기록은 지워서 테이블이 계속 커지지 않게 한다.
+            conn.execute(
+                "DELETE FROM login_attempts WHERE failed_at < now() - make_interval(mins => %s)",
+                (LOGIN_WINDOW_MINUTES * 4,),
+            )
+            # 제한은 '아이디+IP' 단위다. 다른 사람이 내 아이디로 실패를 쌓아도 내 IP는 막히지 않는다.
+            pair_failures = conn.execute(
+                "SELECT count(*) AS n FROM login_attempts WHERE username = %s AND ip = %s "
                 "AND failed_at > now() - make_interval(mins => %s)",
-                (username, LOGIN_WINDOW_MINUTES),
+                (username, ip, LOGIN_WINDOW_MINUTES),
             ).fetchone()["n"]
-            if failures >= LOGIN_FAILURE_LIMIT:
+            ip_failures = conn.execute(
+                "SELECT count(*) AS n FROM login_attempts WHERE ip = %s "
+                "AND failed_at > now() - make_interval(mins => %s)",
+                (ip, LOGIN_WINDOW_MINUTES),
+            ).fetchone()["n"]
+            if pair_failures >= LOGIN_FAILURE_LIMIT or ip_failures >= LOGIN_IP_FAILURE_LIMIT:
                 raise HTTPException(status_code=429, detail=f"로그인 실패가 많아요. {LOGIN_WINDOW_MINUTES}분 뒤 다시 시도해 주세요.")
             user = conn.execute(
                 "SELECT user_id, password_hash FROM users WHERE username = %s", (username,)
             ).fetchone()
-            valid = bool(user) and verify_password(body.password, user["password_hash"])
+            valid = verify_password(body.password, user["password_hash"] if user else _DUMMY_HASH) and bool(user)
             if not valid:
-                conn.execute("INSERT INTO login_attempts (username) VALUES (%s)", (username,))
+                conn.execute("INSERT INTO login_attempts (username, ip) VALUES (%s, %s)", (username, ip))
             else:
-                conn.execute("DELETE FROM login_attempts WHERE username = %s", (username,))
+                conn.execute("DELETE FROM login_attempts WHERE username = %s AND ip = %s", (username, ip))
                 R.ensure_user(conn, user["user_id"], username)
                 token = issue_token(conn, user["user_id"], device_label(request))
     if not valid:
