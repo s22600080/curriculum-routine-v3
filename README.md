@@ -1,5 +1,7 @@
 # curriculum-app
 
+> **참고**: 같은 학습 루틴 주제를 다룬 Expo(React Native) 앱입니다. 웹 쪽 최신 구현은 [curriculum-routine-v3](https://github.com/s22600080/curriculum-routine-v3)를 보세요.
+
 한동대학교 커리큘럼/공모전 매칭을 위한 Expo · React Native 모바일 앱 (개인 프로젝트).
 
 ## 소개
