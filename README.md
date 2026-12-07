@@ -43,6 +43,18 @@ npx expo start          # 개발 서버
 npx expo start --web    # 웹
 ```
 
+## 보안 (Supabase RLS)
+
+앱은 공개 키(`EXPO_PUBLIC_SUPABASE_ANON_KEY`)로 DB에 직접 접근하고 익명 로그인을 쓰므로, **데이터 보호는 Row Level Security 정책에 달려 있습니다.**
+
+- [`supabase/policies.sql`](supabase/policies.sql)을 Supabase 대시보드 SQL Editor에서 실행하세요. 여러 번 실행해도 안전합니다.
+  - `users`, `user_missions`: 본인(`auth.uid()`) 행만 조회·생성·수정·삭제
+  - `curriculum_templates`, `activities`: 로그인한 사용자는 읽기만 가능
+- 적용 후 대시보드 > Authentication > Policies에서 네 테이블 모두 RLS가 켜져 있는지 확인하세요.
+- 익명 로그인은 누구나 계정을 만들 수 있으므로, 대시보드 > Authentication > Sign In / Providers에서 CAPTCHA와 속도 제한을 켜는 것을 권장합니다.
+- 익명 계정은 앱 데이터를 지우거나 기기를 바꾸면 사라집니다. 이메일/소셜 계정 연결(`linkIdentity`)은 아직 없습니다.
+- `service_role` 키는 서버에서만 쓰고 앱에 넣지 마세요.
+
 ## 환경 변수
 
 | 변수 | 설명 |
