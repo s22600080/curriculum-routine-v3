@@ -46,7 +46,7 @@ def client():
         pytest.skip("DATABASE_URL is not set")
     c = TestClient(api.app, raise_server_exceptions=False)
     username = "t_" + uuid.uuid4().hex[:12]
-    r = c.post("/api/v1/auth/register", json={"username": username, "password": PASSWORD})
+    r = c.post("/api/v1/auth/register", json={"username": username, "password": PASSWORD}, headers={"X-Forwarded-For": "10." + str(uuid.uuid4().int % 250) + "." + str(uuid.uuid4().int % 250) + "." + str(uuid.uuid4().int % 250)})
     assert r.status_code == 201, r.text
     c.headers["Authorization"] = "Bearer " + r.json()["token"]
     c.username = username
