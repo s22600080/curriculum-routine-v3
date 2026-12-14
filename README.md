@@ -7,7 +7,7 @@
 2026-12-03 통합(G-40): `digital_planner (1).html`의 5일 주간표를 커리큘럼 루틴 워크스페이스 앱에 탭으로 추가했습니다. 원본 2개는 그대로 보존하고, 산출물은 `index.html` 한 파일로 동작합니다.
 
 - 통합 소스(읽기 전용): `digital_planner (1).html`, `curriculum-routine/index.html`
-- 산출물: `index.html` (~154 KB, 외부 라이브러리 없음)
+- 산출물: `index.html` (~155 KB, 빌드 과정 없음)
 - 원본 백업: `_backup/` (저장소에는 포함하지 않음)
 
 ## 주요 기능
@@ -28,6 +28,16 @@
 ## 기술 스택
 
 HTML + CSS + Vanilla JavaScript (단일 파일), `localStorage` 영속화
+
+외부 호출은 두 가지뿐입니다.
+
+- pdf.js 3.11.174 (cdnjs): PDF 자료에서 텍스트를 읽을 때만 사용
+- Google Fonts (Noto Sans KR): 글꼴 로딩
+
+## 제한 사항
+
+- AI 기능(학습 자료로 커리큘럼 만들기, 이해도 점검 퀴즈 생성, AI 약점 진단)과 기기 간 동기화는 claude.ai 환경의 `claude` 객체가 있을 때만 동작합니다. 그 밖의 호스팅(예: Vercel)에서는 AI 기능이 "사용할 수 없어요"를 표시하거나 규칙 기반 문항으로 대신하고, 동기화는 꺼진 상태로 동작합니다.
+- 데이터는 이 브라우저의 `localStorage`에만 저장됩니다. 기기를 옮길 때는 설정 화면의 내보내기/가져오기로 수동 이동합니다.
 
 ## 설치 / 실행
 
