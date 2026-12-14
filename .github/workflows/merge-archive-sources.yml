@@ -1,0 +1,58 @@
+name: Merge filtered legacy curriculum repositories
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/merge-archive-sources.yml"
+permissions:
+  contents: write
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Install Git subtree and history filter
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git-subtree git-filter-repo
+      - name: Pull latest and import legacy histories
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout main
+          git pull --ff-only origin main
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+
+          import_repo() {
+            local source="$1" prefix="$2" branch="$3"
+            if [ -d "$prefix" ]; then
+              echo "$prefix already exists; skipping"
+              return
+            fi
+            git clone "https://github.com/s22600080/$source.git" "$tmp/$source"
+            git -C "$tmp/$source" filter-repo --force \
+              --path-regex '(?i)(^|/)\.env(\..*)?$|(^|/)docs-patches\.zip$' \
+              --invert-paths
+            git subtree add --prefix="$prefix" "$tmp/$source" "$branch" \
+              -m "chore: import filtered $source history into $prefix"
+          }
+
+          import_repo mycurren archive/mycurren main
+          import_repo curriculum-app archive/curriculum-app main
+          import_repo unified-planner archive/unified-planner main
+
+          touch .vercelignore
+          grep -qxF 'archive/' .vercelignore || printf 'archive/\n' >> .vercelignore
+          grep -qxF 'spike-ppyok/' .vercelignore || printf 'spike-ppyok/\n' >> .vercelignore
+
+          git rm -f .github/workflows/merge-archive-sources.yml
+          git add .vercelignore
+          git status --short
+          git commit -m "chore: exclude archived projects from Vercel and remove import workflow"
+          git push origin main
