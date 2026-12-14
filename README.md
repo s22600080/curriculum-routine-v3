@@ -17,16 +17,23 @@
 curriculum_routine_v3/
 ├─ backend/
 │  ├─ app.py          FastAPI 서버 (인증, 상태 저장, 검증, 프론트 제공)
+│  ├─ relational.py   상태 문서 ↔ cr.* 관계형 테이블 변환
+│  ├─ migrations_cr.py  cr 스키마 보조 DDL
 │  ├─ schema.sql      PostgreSQL 스키마 (서버 시작 시 자동 적용)
+│  ├─ migrations/     일회성 마이그레이션 스크립트
+│  └─ tests/          왕복 검증 (roundtrip_check.py, PostgreSQL 필요)
+├─ api/               Vercel 진입점
+├─ database/          통합 명세 v2.1 SQL
+├─ docs/              전환·API 설계 문서
+├─ frontend/
+│  ├─ index.html      React 앱 (단일 파일)
+│  ├─ privacy.html    개인정보 처리방침 (초안)
+│  ├─ sw.js           서비스 워커 (오프라인 캐시)
+│  ├─ manifest.webmanifest
+│  └─ icon.svg
 ├─ requirements.txt
-├─ api/             Vercel 진입점
-├─ database/        통합 명세 v2.1 SQL
-├─ docs/            전환·API 설계 문서
-└─ frontend/
-   ├─ index.html      React 앱 (단일 파일)
-   ├─ sw.js           서비스 워커 (오프라인 캐시)
-   ├─ manifest.webmanifest
-   └─ icon.svg
+├─ vercel.json
+└─ .env.example       환경 변수 예시 (값 없음)
 ```
 
 ## 실행
