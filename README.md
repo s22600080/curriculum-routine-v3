@@ -3,6 +3,19 @@
 원본 `MyCurren.html`은 그대로 두고, 저장을 서버(SQLite)로 옮길 수 있게 한 버전입니다.
 서버 없이 파일로 열면 지금처럼 localStorage만 씁니다.
 
+## 단일 HTML 판과 서버판의 차이
+
+| 항목 | `MyCurren.html` (단일 HTML) | `MyCurren.server.html` + `backend/` (서버판) |
+|---|---|---|
+| 실행 | 파일을 브라우저로 열기 | `uvicorn`으로 서버 실행 후 `http://127.0.0.1:8000` 접속 |
+| 데이터 저장 | 브라우저 `localStorage` | 로컬 SQLite (`data/mycurren.db`, git 제외) |
+| 외부 전송 | 없음 (PDF 가져오기의 pdf.js CDN 제외) | 없음. 단, 사용자가 누른 AI 기능의 입력만 Anthropic API로 전송 |
+| AI | 규칙 기반 폴백 | 서버 환경변수 `ANTHROPIC_API_KEY`가 있으면 서버 경유 AI, 없으면 규칙 기반 |
+| 여러 탭 | 탭별 독립 | 다른 탭이 먼저 저장하면 409로 거부 (덮어쓰지 않음) |
+
+- 두 판 모두 `AGENTS.md`의 규칙을 따릅니다. 서버판의 예외(로컬 저장, AI 입력 전송, 키는 서버에만)는 `AGENTS.md`의 "서버판 예외" 절에 있습니다.
+- 원본 `MyCurren.html`은 서버판 작업에서 수정하지 않습니다.
+
 ## 실행
     pip install -r requirements.txt
     python -m uvicorn backend.main:app --port 8000
