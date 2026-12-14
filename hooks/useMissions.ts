@@ -82,6 +82,7 @@ export function useMissions(userId: string | undefined) {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey });
+      void queryClient.invalidateQueries({ queryKey: ['activities'] });
     },
   });
 
