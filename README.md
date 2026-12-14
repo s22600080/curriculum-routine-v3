@@ -1,5 +1,7 @@
 # curriculum-app
 
+> **참고**: 같은 학습 루틴 주제를 다룬 Expo(React Native) 앱입니다. 웹 쪽 최신 구현은 [curriculum-routine-v3](https://github.com/s22600080/curriculum-routine-v3)를 보세요.
+
 한동대학교 커리큘럼/공모전 매칭을 위한 Expo · React Native 모바일 앱 (개인 프로젝트).
 
 ## 소개
@@ -44,6 +46,18 @@ npx expo start --web    # 웹
 npm run typecheck       # TypeScript 타입 검사 (tsc --noEmit)
 ```
 
+## 보안 (Supabase RLS)
+
+앱은 공개 키(`EXPO_PUBLIC_SUPABASE_ANON_KEY`)로 DB에 직접 접근하고 익명 로그인을 쓰므로, **데이터 보호는 Row Level Security 정책에 달려 있습니다.**
+
+- [`supabase/policies.sql`](supabase/policies.sql)을 Supabase 대시보드 SQL Editor에서 실행하세요. 여러 번 실행해도 안전합니다.
+  - `users`, `user_missions`: 본인(`auth.uid()`) 행만 조회·생성·수정·삭제
+  - `curriculum_templates`, `activities`: 로그인한 사용자는 읽기만 가능
+- 적용 후 대시보드 > Authentication > Policies에서 네 테이블 모두 RLS가 켜져 있는지 확인하세요.
+- 익명 로그인은 누구나 계정을 만들 수 있으므로, 대시보드 > Authentication > Sign In / Providers에서 CAPTCHA와 속도 제한을 켜는 것을 권장합니다.
+- 익명 계정은 앱 데이터를 지우거나 기기를 바꾸면 사라집니다. 이메일/소셜 계정 연결(`linkIdentity`)은 아직 없습니다.
+- `service_role` 키는 서버에서만 쓰고 앱에 넣지 마세요.
+
 ## 환경 변수
 
 | 변수 | 설명 |
@@ -80,3 +94,14 @@ types/        # 타입 정의
 ## 라이선스
 
 MIT
+
+## 관련 저장소 (같은 앱의 다른 구현)
+
+"커리큘럼 루틴"은 아래처럼 여러 방식으로 만들어져 있습니다. 어느 쪽을 이어서 개발할지 정하면 이 표의 상태 칸에 적어 두세요.
+
+| 저장소 | 구현 | 데이터 저장 | 상태 |
+|---|---|---|---|
+| [curriculum-routine-v3](https://github.com/s22600080/curriculum-routine-v3) | React(단일 HTML) + FastAPI + PostgreSQL, PWA | 서버(계정별, 여러 기기 동기화) | 배포 중 |
+| [curriculum-app](https://github.com/s22600080/curriculum-app) | Expo / React Native + Supabase | Supabase(익명 로그인) | 초기 단계 |
+| [unified-planner](https://github.com/s22600080/unified-planner) | 순수 JS 단일 HTML | 브라우저 `localStorage` | 배포 중 |
+| [mycurren](https://github.com/s22600080/mycurren) | 순수 JS 단일 HTML | 브라우저 `localStorage` | 배포 종료 |
