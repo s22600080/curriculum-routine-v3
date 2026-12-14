@@ -20,4 +20,11 @@ CREATE TABLE IF NOT EXISTS cr.client_state (
     data    jsonb,
     PRIMARY KEY (user_id, key)
 );
+
+-- save_ledger direct UPDATE/DELETE stays blocked, but the cascading DELETE caused by account deletion is allowed.
+CREATE OR REPLACE FUNCTION cr.forbid_ledger_change() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+IF TG_OP = 'DELETE' AND pg_trigger_depth() > 1 THEN RETURN OLD; END IF;
+RAISE EXCEPTION 'save_ledger can not be updated or deleted. Add a correcting entry';
+END $fn$;
 """
