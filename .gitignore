@@ -1,0 +1,14 @@
+# 로컬 원본 백업 (README: 저장소에 포함하지 않음)
+_backup/
+
+# Vercel CLI 로컬 설정
+.vercel/
+
+# 비밀값·환경 파일
+.env
+.env.*
+
+# OS 생성 파일
+.DS_Store
+Thumbs.db
+desktop.ini
