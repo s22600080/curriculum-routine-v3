@@ -9,7 +9,7 @@
 2026-12-03 통합(G-40): `digital_planner (1).html`의 5일 주간표를 커리큘럼 루틴 워크스페이스 앱에 탭으로 추가했습니다. 원본 2개는 그대로 보존하고, 산출물은 `index.html` 한 파일로 동작합니다.
 
 - 통합 소스(읽기 전용): `digital_planner (1).html`, `curriculum-routine/index.html`
-- 산출물: `index.html` (~155 KB, 빌드 과정 없음)
+- 산출물: `index.html` (~155 KB, 빌드 과정 없음). 외부 라이브러리는 PDF 가져오기에 쓰는 pdf.js(cdnjs) 하나뿐이며, PDF 기능을 쓸 때만 필요합니다. 나머지는 오프라인으로 동작합니다.
 - 원본 백업: `_backup/` (저장소에는 포함하지 않음)
 
 ## 주요 기능
@@ -29,7 +29,7 @@
 
 ## 기술 스택
 
-HTML + CSS + Vanilla JavaScript (단일 파일), `localStorage` 영속화
+HTML + CSS + Vanilla JavaScript (단일 파일), `localStorage` 영속화. PDF 가져오기에만 pdf.js 3.11.174를 CDN에서 불러옵니다(무결성 해시 미적용).
 
 외부 호출은 두 가지뿐입니다.
 
@@ -54,11 +54,16 @@ npx serve .
 
 또는 Vercel 정적 배포: `https://unified-planner-steel.vercel.app`
 
-## 관련 저장소
+## 관련 저장소 (같은 앱의 다른 구현)
 
-- [curriculum-routine-v3](https://github.com/s22600080/curriculum-routine-v3): 계정 기반 구현(FastAPI + PostgreSQL, PWA)
-- [curriculum-app](https://github.com/s22600080/curriculum-app): Expo / React Native 구현
-- [mycurren](https://github.com/s22600080/mycurren): 단일 HTML 구현
+"커리큘럼 루틴"은 아래처럼 여러 방식으로 만들어져 있습니다. 어느 쪽을 이어서 개발할지 정하면 이 표의 상태 칸에 적어 두세요.
+
+| 저장소 | 구현 | 데이터 저장 | 상태 |
+|---|---|---|---|
+| [curriculum-routine-v3](https://github.com/s22600080/curriculum-routine-v3) | React + Vite + FastAPI + PostgreSQL, PWA | 서버(계정별, 여러 기기 동기화) | 배포 중 |
+| [curriculum-app](https://github.com/s22600080/curriculum-app) | Expo / React Native + Supabase | Supabase(익명 로그인) | 초기 단계 |
+| [unified-planner](https://github.com/s22600080/unified-planner) | 순수 JS 단일 HTML | 브라우저 `localStorage` | 배포 중 |
+| [mycurren](https://github.com/s22600080/mycurren) | 순수 JS 단일 HTML | 브라우저 `localStorage` | 배포 종료 |
 
 ## 라이선스
 
