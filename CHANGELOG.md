@@ -5,6 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- Impossible calendar dates (for example `2026-02-29` in a non-leap year) are rejected with 422 instead of failing later in the calculation step.
+- Study-slot times must fit within one day (0–1440 minutes).
+- Any unexpected error while checking schedule rules returns 422 instead of 500.
+- Idempotency keys now store a fingerprint of the request. Reusing a key with different content returns 409. Rows saved before this change keep their old behavior.
+- `docs/MIGRATION_PLAN.md` now matches the code: `cr` tables are the storage source, and session management endpoints already exist.
+
+### Removed
+- `backend_app.py`, a legacy backend that trusted an `X-User-Id` header. It was not used by the deployed entry point.
+
 ### Security
 - Login throttling is now keyed by (username, IP), plus a per-IP cap, so one person cannot lock another user's account by failing logins on purpose.
 - External CDN scripts are pinned to fixed versions with SRI `integrity` attributes.
