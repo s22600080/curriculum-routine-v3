@@ -32,6 +32,9 @@ MAX_STATE_BYTES = 2_000_000
 LOGIN_FAILURE_LIMIT = 10          # 같은 아이디 + 같은 IP에서의 실패 허용 횟수
 LOGIN_IP_FAILURE_LIMIT = 50       # 같은 IP 전체의 실패 허용 횟수 (여러 아이디 시도 차단)
 LOGIN_WINDOW_MINUTES = 15
+REGISTER_LIMIT = 5                # max accounts one IP can create within REGISTER_WINDOW_MINUTES
+REGISTER_WINDOW_MINUTES = 60
+REGISTER_KEY = "[register]"      # marker stored in login_attempts.username (never matches a real username)
 STATUS_KEYS = {"PLANNED", "DONE", "PARTIAL", "MISSED", "CANCELLED"}
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 USERNAME_RE = re.compile(r"^[a-z0-9_]{2,20}$")
@@ -231,6 +234,9 @@ def register(body: Credentials, request: Request):
         raise HTTPException(status_code=422, detail="아이디는 영문 소문자·숫자·_ 2~20자로 입력해 주세요.")
     with connect() as conn:
         with conn.transaction():
+            ip = client_ip(request)
+            recent = conn.execute("SELECT count(*) AS n FROM login_attempts WHERE username = %s AND ip = %s AND failed_at > now() - make_interval(mins => %s)", (REGISTER_KEY, ip, REGISTER_WINDOW_MINUTES)).fetchone()["n"]
+            if recent >= REGISTER_LIMIT: raise HTTPException(status_code=429, detail=f"가입 요청이 너무 많아요. {REGISTER_WINDOW_MINUTES}분 뒤 다시 시도해 주세요.")
             row = conn.execute(
                 "INSERT INTO users (username, password_hash) VALUES (%s, %s) "
                 "ON CONFLICT (username) DO NOTHING RETURNING user_id",
@@ -239,6 +245,7 @@ def register(body: Credentials, request: Request):
             if not row:
                 raise HTTPException(status_code=409, detail="이미 사용 중인 아이디예요.")
             R.ensure_user(conn, row["user_id"], username)
+            conn.execute("INSERT INTO login_attempts (username, ip) VALUES (%s, %s)", (REGISTER_KEY, ip))
             token = issue_token(conn, row["user_id"], device_label(request))
     return {"token": token, "username": username}
 
