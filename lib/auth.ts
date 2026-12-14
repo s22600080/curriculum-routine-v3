@@ -2,7 +2,9 @@ import type { User } from '@supabase/supabase-js';
 
 import { supabase } from './supabase';
 
-export async function ensureAuthenticatedUser(): Promise<User> {
+let pendingUser: Promise<User> | null = null;
+
+async function getOrCreateUser(): Promise<User> {
   const {
     data: { session },
     error: sessionError,
@@ -27,4 +29,14 @@ export async function ensureAuthenticatedUser(): Promise<User> {
   }
 
   return data.user;
+}
+
+export function ensureAuthenticatedUser(): Promise<User> {
+  if (!pendingUser) {
+    pendingUser = getOrCreateUser().finally(() => {
+      pendingUser = null;
+    });
+  }
+
+  return pendingUser;
 }
