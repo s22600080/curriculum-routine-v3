@@ -5,6 +5,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- The frontend is now built with Vite (React 18, Tailwind CSS 4, lucide-react). The browser no longer downloads Babel, Tailwind, or React from a CDN, and JSX is no longer compiled at runtime. First-party JS is about 251 KB (77 KB gzip); CSS is about 28 KB (6.4 KB gzip).
+- The service worker precaches the generated bundle and is regenerated on every build.
+- The privacy policy now describes actual retention (login failures up to 60 minutes), deletion scope, hosting/processing, contact, and the under-14 policy.
+- GitHub Actions runs frontend tests and the build, plus PostgreSQL-backed API tests.
+- Vercel builds `frontend/dist` before deploying.
+
+### Fixed
+- Account deletion no longer conflicts with the immutable `save_ledger` trigger. The trigger continues to block updates and deletes in normal operation; only the confirmed account-deletion transaction may delete that user's ledger rows.
+- Lighthouse SEO on the login screen is now 100 after adding `robots.txt` and a meta description.
+
+### Security
+- Account deletion now removes the user's `cr.save_ledger` rows explicitly inside the same transaction as the account row.
+
 ### Fixed
 - Impossible calendar dates (for example `2026-02-29` in a non-leap year) are rejected with 422 instead of failing later in the calculation step.
 - Study-slot times must fit within one day (0–1440 minutes).

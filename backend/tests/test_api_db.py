@@ -9,6 +9,7 @@ import uuid
 from pathlib import Path
 
 import pytest
+from psycopg.errors import RaiseException
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -133,3 +134,38 @@ def test_unexpected_server_error_is_500_with_message_and_no_change(client, monke
     assert "잠시 후 다시" in response.json()["message"]
     monkeypatch.undo()
     assert client.get("/api/v1/state").json()["revision"] == 1
+
+
+def test_account_delete_removes_ledger_only_in_confirmed_delete_flow(client):
+    token = client.headers["Authorization"].split(" ", 1)[1]
+    with api.connect() as conn:
+        conn.execute("SET search_path TO cr, public")
+        user = conn.execute(
+            "SELECT user_id FROM auth_tokens WHERE token_hash = %s",
+            (api.token_hash(token),),
+        ).fetchone()
+        user_id = user["user_id"]
+        conn.execute(
+            "INSERT INTO cr.save_ledger (user_id, transaction_type, amount_minutes, idempotency_key) "
+            "VALUES (%s, 'EARN', 30, %s)",
+            (user_id, "delete-test-" + uuid.uuid4().hex),
+        )
+        try:
+            with conn.transaction():
+                conn.execute("DELETE FROM cr.save_ledger WHERE user_id = %s", (user_id,))
+        except RaiseException as exc:
+            assert "can not be updated or deleted" in str(exc)
+        else:
+            raise AssertionError("normal ledger deletion must stay blocked")
+
+    response = client.request("DELETE", "/api/v1/auth/account", json={"password": PASSWORD})
+    assert response.status_code == 200, response.text
+
+    with api.connect() as conn:
+        assert conn.execute("SELECT 1 FROM users WHERE user_id = %s", (user_id,)).fetchone() is None
+        assert conn.execute("SELECT 1 FROM cr.users WHERE user_id = %s", (user_id,)).fetchone() is None
+        assert conn.execute("SELECT 1 FROM cr.save_ledger WHERE user_id = %s", (user_id,)).fetchone() is None
+        assert conn.execute(
+            "SELECT 1 FROM auth_tokens WHERE token_hash = %s",
+            (api.token_hash(token),),
+        ).fetchone() is None

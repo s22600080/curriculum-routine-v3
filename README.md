@@ -1,94 +1,121 @@
 # 커리큘럼 루틴 v3
 
-계정별 학습 계획을 PostgreSQL에 저장하고, 여러 기기에서 같은 데이터를 보는 웹/PWA 앱입니다.
+목표, 학습 일정, 실행 기록, 복습, 재계획을 연결하는 한국어 학습 계획 웹앱입니다. 데이터는 FastAPI와 PostgreSQL에 저장하고, 화면은 모바일·데스크톱 브라우저에서 사용할 수 있습니다.
 
-**라이브 데모**: https://curriculum-routine-v3.vercel.app
+> **상태: 공개 프리뷰 / 출시 준비 중.** 자동 빌드, 프런트 테스트, PostgreSQL 통합 테스트가 구성되어 있습니다. 다만 실제 사용자 파일럿과 운영 모니터링은 아직 없으므로, 상용·학교 운영이 검증된 제품으로 소개하지 않습니다.
 
-## 화면
+**라이브 프리뷰:** https://curriculum-routine-v3.vercel.app  
+**개인정보 처리방침:** https://curriculum-routine-v3.vercel.app/privacy.html
 
-<!-- TODO: 스크린샷 2~3장을 docs/screenshots/에 넣고 아래 줄의 주석을 푸세요.
-![오늘 화면](docs/screenshots/today.png)
-![주간 화면](docs/screenshots/week.png)
--->
+## 제품이 해결하려는 문제
 
-## 구성
+학습 목표를 실행 가능한 일정으로 나누고, 완료 기록을 보존하면서 다음 계획을 조정합니다. 사용자는 자동 배치 결과를 확인한 뒤 적용하며, 다른 기기에서 먼저 바뀐 데이터는 revision 충돌로 감지해 덮어쓰지 않습니다.
 
-```
-curriculum_routine_v3/
-├─ backend/
-│  ├─ app.py          FastAPI 서버 (인증, 상태 저장, 검증, 프론트 제공)
-│  ├─ relational.py   상태 문서 ↔ cr.* 관계형 테이블 변환
-│  ├─ migrations_cr.py  cr 스키마 보조 DDL
-│  ├─ schema.sql      PostgreSQL 스키마 (서버 시작 시 자동 적용)
-│  ├─ migrations/     일회성 마이그레이션 스크립트
-│  └─ tests/          왕복 검증 (roundtrip_check.py, PostgreSQL 필요)
-├─ api/               Vercel 진입점
-├─ database/          통합 명세 v2.1 SQL
-├─ docs/              전환·API 설계 문서
-├─ frontend/
-│  ├─ index.html      React 앱 (단일 파일)
-│  ├─ privacy.html    개인정보 처리방침 (초안)
-│  ├─ sw.js           서비스 워커 (오프라인 캐시)
-│  ├─ manifest.webmanifest
-│  └─ icon.svg
-├─ requirements.txt
-├─ vercel.json
-└─ .env.example       환경 변수 예시 (값 없음)
-```
+## 현재 동작하는 범위
 
-## 실행
+- 계정 가입·로그인, 세션 관리, 비밀번호 변경
+- 커리큘럼·학습 항목·일정·완료 기록 관리
+- 자동 배치 제안과 사용자 확인 후 적용
+- 서버의 PostgreSQL 저장 및 revision 기반 동기화
+- JSON 백업·복원, 로그인 기기 확인 및 로그아웃
+- PWA 서비스 워커로 정적 화면과 빌드 자산 캐시
 
-1. PostgreSQL 데이터베이스 생성
+푸시 알림, AI 코치, 이메일 인증·비밀번호 재설정은 구현되지 않았습니다. 상세한 구현 상태와 제한은 `docs/MIGRATION_PLAN.md`, `docs/API_TRANSITION.md`를 참고하세요.
 
-   ```
-   createdb curriculum_routine
-   ```
+## 기술 구성
 
-2. 백엔드 설치 및 실행 (프로젝트 루트에서)
+| 구간 | 기술 |
+|---|---|
+| 프런트엔드 | React 18, Vite, Tailwind CSS 4, lucide-react |
+| 백엔드 | FastAPI, Pydantic |
+| 데이터베이스 | PostgreSQL, psycopg 3 |
+| 배포 | Vercel 정적 자산 + Python Functions |
+| 검증 | Vitest 프런트 테스트, PostgreSQL 왕복 테스트, GitHub Actions |
 
-   ```
+브라우저 런타임에서 JSX를 변환하거나 UI 프레임워크를 CDN에서 내려받지 않습니다. React, 아이콘, CSS는 빌드 산출물로 묶습니다. API 요청과 로그인 데이터는 외부 AI 서비스로 보내지 않습니다.
+
+## 로컬 개발
+
+필요한 것: Node.js 20 이상, Python 3.12 이상, PostgreSQL 16 이상.
+
+1. 저장소 루트에서 Python 환경을 준비하고 의존성을 설치합니다.
+
+   ```bash
+   python -m venv .venv
+   # Windows: .venv\Scripts\activate
+   # macOS/Linux: source .venv/bin/activate
    pip install -r requirements.txt
-   export DATABASE_URL="postgresql://postgres:postgres@localhost:5432/curriculum_routine"
-   cd backend && uvicorn app:app --reload --port 8000
    ```
 
-3. 브라우저에서 `http://localhost:8000` 접속 → 가입 후 사용
+2. PostgreSQL 데이터베이스를 만들고 `DATABASE_URL`을 설정합니다.
 
-서버가 프론트엔드와 API를 함께 제공하므로 CORS 설정이나 별도 웹 서버가 필요 없습니다. PWA 설치와 서비스 워커는 `http://localhost` 또는 `https://` 에서 동작합니다.
+   ```bash
+   createdb curriculum_routine
+   # 예시일 뿐입니다. 운영 비밀번호를 코드나 문서에 저장하지 마세요.
+   # Windows PowerShell:
+   $env:DATABASE_URL = "postgresql://USER:PASSWORD@localhost:5432/curriculum_routine"
+   ```
 
-## Vercel 배포
+3. 터미널 하나에서 API를 실행합니다.
 
-- 루트의 `vercel.json`이 `frontend/`를 정적 파일로, `api/index.py`를 FastAPI 함수로 배포합니다.
-- Vercel 프로젝트 환경 변수에 `DATABASE_URL`(PostgreSQL 연결 문자열)을 등록해야 로그인과 저장이 동작합니다.
+   ```bash
+   cd backend
+   uvicorn app:app --reload --port 8000
+   ```
 
-## 데이터 동기화 방식
+4. 다른 터미널에서 프런트엔드를 실행합니다.
 
-- 웹 화면은 상태 문서(schema 21)를 주고받지만, 서버는 학습 데이터를 `cr` 관계형 테이블로 저장합니다. `public.user_documents`는 revision 및 레거시 백업에 사용합니다. 도메인별 API 전환은 아직 완료되지 않았습니다.
-- 저장할 때 마지막으로 받은 `revision`을 함께 보내며, 서버 값과 다르면 `409`로 거부합니다. 다른 기기에서 먼저 바뀐 경우 화면에서 "최신 데이터 불러오기"로 서버 값을 받을 수 있습니다.
-- 연결이 끊기면 변경은 브라우저에 남고, 다시 연결되면 자동으로 저장합니다.
+   ```bash
+   cd frontend
+   npm ci
+   npm run dev
+   ```
 
-## 알려진 제한
+   `http://127.0.0.1:5173`에서 접속합니다. 개발 서버는 `/api`와 `/health`를 FastAPI의 `127.0.0.1:8000`으로 프록시합니다.
 
-- **v4 형식 백업(구 `index_v2.1.html`에서 내보낸 파일)은 가져올 수 없습니다.** 구 앱은 별도 데이터 형식이므로 v3 가져오기에서 거부됩니다.
-- React, Babel, Tailwind는 CDN에서 불러옵니다. 서비스 워커는 처음 방문 후에 캐시하므로, 첫 방문은 인터넷 연결이 필요합니다.
-- `icon.svg` 하나만 사용합니다. 일부 기기의 홈 화면 아이콘은 PNG가 필요할 수 있습니다.
-- 푸시 알림, AI 코치, 자원 검증은 아직 구현되지 않았습니다.
-- 세부 규칙 전부가 서버에서 강제되는 것은 아닙니다. 현행 구현과 남은 범위는 `docs/MIGRATION_PLAN.md`, 도메인별 API 전환 방향은 `docs/API_TRANSITION.md`를 참고하세요.
-- 개인정보 처리방침(`frontend/privacy.html`)은 검토·확정 전 **초안**입니다.
-- 이메일 인증·비밀번호 재설정은 아직 없습니다. Resend 키와 검증된 발신 도메인이 준비되어야 발송을 검증할 수 있습니다.
+## 검사와 빌드
 
-## 관련 저장소 (같은 앱의 다른 구현)
+```bash
+cd frontend
+npm ci
+npm audit
+npm test
+npm run build
+```
 
-"커리큘럼 루틴"은 아래처럼 여러 방식으로 만들어져 있습니다. 어느 쪽을 이어서 개발할지 정하면 이 표의 상태 칸에 적어 두세요.
+PostgreSQL 왕복 통합 테스트는 프로젝트 루트에서 실행하며 `DATABASE_URL`이 필요합니다.
 
-| 저장소 | 구현 | 데이터 저장 | 상태 |
-| --- | --- | --- | --- |
-| [curriculum-routine-v3](https://github.com/s22600080/curriculum-routine-v3) | React(단일 HTML) + FastAPI + PostgreSQL, PWA | 서버(계정별, 여러 기기 동기화) | 배포 중 |
-| [curriculum-app](https://github.com/s22600080/curriculum-app) | Expo / React Native + Supabase | Supabase(익명 로그인) | 초기 단계 |
-| [unified-planner](https://github.com/s22600080/unified-planner) | 순수 JS 단일 HTML | 브라우저 `localStorage` | 배포 중 |
-| [mycurren](https://github.com/s22600080/mycurren) | 순수 JS 단일 HTML | 브라우저 `localStorage` | 배포 종료 |
+```bash
+python -m compileall -q backend api
+python backend/tests/roundtrip_check.py
+```
+
+GitHub Actions는 프런트 의존성 감사·테스트·빌드와 PostgreSQL 서비스 컨테이너 기반 백엔드 검사를 실행합니다.
+
+## 데이터·보안 설계
+
+- `cr.*` 관계형 테이블이 학습 데이터의 원본입니다. `public.user_documents`는 revision 관리와 이전 데이터 백업 목적으로 유지됩니다.
+- 저장 요청은 기반 revision을 확인합니다. 다른 기기에서 먼저 저장했으면 `409` 충돌로 처리하고 자동 덮어쓰지 않습니다.
+- 비밀번호는 Argon2 해시로 저장합니다. 로그인 토큰 원문은 브라우저 저장소에 있고, 서버에는 해시가 저장됩니다.
+- 실제 운영 전에는 Vercel의 `DATABASE_URL`, 신뢰 가능한 프록시 IP 처리, 계정 삭제와 불변 학습 원장 정책을 검증해야 합니다.
+- 계정 삭제는 확인된 트랜잭션 안에서만 `cr.save_ledger` 삭제를 허용합니다. 평소 원장 수정·삭제는 트리거가 계속 차단합니다.
+
+## 출시 전 남은 검증
+
+현재 상태는 `docs/RELEASE_READINESS.md`에 기록합니다. 주요 미완료 항목:
+
+- 모바일 실기기, 오프라인 재방문, 다른 기기 동시 저장, 계정 백업·복원 테스트
+- 운영 DB의 백업·복원 절차와 실제 복원 시험
+- Preview 배포에서 체크리스트를 실행한 뒤 Production 배포와 배포 커밋 SHA 확인
+- 실제 사용자 파일럿과 피드백 기록 (아직 실시했다고 주장하지 않음)
+- 개인정보 처리방침의 법률 검토 (내용은 구현에 맞춰 확정)
+
+## 저장소의 현재 한계
+
+- 프런트는 기존 단일 화면 구현을 빌드 파이프라인으로 옮기는 중입니다. UI 구성요소 분리와 전체 흐름 회귀 테스트는 계속 진행해야 합니다.
+- 계정·학습 데이터 삭제 정책은 제품 출시 전에 확정해야 합니다. 현재 개인정보 처리방침은 초안입니다.
+- 이메일 복구와 비밀번호 재설정은 제공하지 않습니다. 비밀번호를 잊으면 현재는 계정 복구 경로가 없습니다.
 
 ## 라이선스
 
-<!-- 라이선스를 정한 뒤 LICENSE 파일을 추가하고 이 줄을 해당 내용으로 바꾸세요. -->
-현재 별도 라이선스를 부여하지 않았습니다. 저장소 공개만으로 코드의 재사용·수정·재배포를 허가하는 것은 아닙니다. 코드와 자료의 권리 관계를 확인한 뒤 라이선스를 결정할 예정입니다.
+별도 라이선스를 부여하지 않았습니다. 저장소 공개가 코드와 자료의 재사용·수정·재배포 허가를 뜻하지는 않습니다.

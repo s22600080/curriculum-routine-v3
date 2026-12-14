@@ -26,7 +26,9 @@ from pydantic import BaseModel, Field
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/curriculum_routine")
 BASE_DIR = Path(__file__).resolve().parent
-FRONTEND_DIR = BASE_DIR.parent / "frontend"
+FRONTEND_ROOT = BASE_DIR.parent / "frontend"
+BUILT_FRONTEND_DIR = FRONTEND_ROOT / "dist"
+FRONTEND_DIR = BUILT_FRONTEND_DIR if (BUILT_FRONTEND_DIR / "index.html").is_file() else FRONTEND_ROOT
 SCHEMA_PATH = BASE_DIR / "schema.sql"
 TOKEN_DAYS = 30
 MAX_STATE_BYTES = 2_000_000
@@ -375,6 +377,8 @@ def delete_account(body: PasswordConfirm, user_id=Depends(current_user_id)):
             if not user or not verify_password(body.password, user["password_hash"]):
                 raise HTTPException(status_code=401, detail="비밀번호가 맞지 않아요.")
             conn.execute("DELETE FROM login_attempts WHERE username = %s", (user["username"],))
+            conn.execute("SELECT set_config('app.allow_account_ledger_delete', 'on', true)")
+            conn.execute("DELETE FROM cr.save_ledger WHERE user_id = %s", (user_id,))
             conn.execute("DELETE FROM users WHERE user_id = %s", (user_id,))
             conn.execute("DELETE FROM cr.users WHERE user_id = %s", (user_id,))
     return {"deleted": True}
