@@ -7,6 +7,17 @@
 **라이브 프리뷰:** https://curriculum-routine-v3.vercel.app  
 **개인정보 처리방침:** https://curriculum-routine-v3.vercel.app/privacy.html
 
+## 계보: 여섯 번의 시도 끝에 지금의 v3
+
+이 저장소는 같은 주제로 만든 여러 시도를 하나로 모은 곳입니다. 지금의 앱은 v3이고, 앞선 시도들은 무엇이 막혀서 어떻게 바뀌었는지와 함께 [`history/HISTORY.md`](history/HISTORY.md)에 정리했습니다.
+
+| 단계 | 형태 | 결과 |
+|---|---|---|
+| 단일 HTML 앱 (커리큘럼 루틴, MyCurren, unified-planner) | 브라우저 저장만 사용 | 데이터가 한 브라우저에만 남아 다기기·백업이 어려움 |
+| HTML + 서버 (v2.1 통합 패키지) | FastAPI + PostgreSQL | 서버 오류와 인증 설계 부족 |
+| 모바일 앱 시도 (curriculum-app) | Expo + Supabase | 별도 방향 |
+| **v3 (이 앱)** | React + FastAPI + PostgreSQL | 계정, 서버 저장, 자동 테스트 |
+
 ## 제품이 해결하려는 문제
 
 학습 목표를 실행 가능한 일정으로 나누고, 완료 기록을 보존하면서 다음 계획을 조정합니다. 사용자는 자동 배치 결과를 확인한 뒤 적용하며, 다른 기기에서 먼저 바뀐 데이터는 revision 충돌로 감지해 덮어쓰지 않습니다.
