@@ -21,12 +21,12 @@
 | 로컬 접근성 감사 | 통과 (로그인 화면) | Lighthouse 접근성 100, 모범 사례 100 |
 | 로컬 SEO 기초 검사 | 통과 (로그인 화면) | Lighthouse SEO 100, description 및 robots.txt 포함 |
 | 로컬 오프라인 자산 사전 캐시 | 통과 (사전 캐시 확인) | 서비스 워커 캐시에 index, JS, CSS, manifest, icon, privacy 페이지가 있음. 실제 네트워크 차단 재방문 시험은 남음 |
-| 백엔드 PostgreSQL 왕복 | 통과 (기존 main CI 기록) | GitHub Actions PostgreSQL 16 왕복 테스트 통과 기록. 현재 변경 브랜치 기준 재실행 필요 |
+| 백엔드 PostgreSQL 왕복 | 검증 대기 (이 브랜치 CI) | 이 브랜치에서 `backend/tests/test_api_db.py`가 계정 삭제 원장 테스트를 포함해 실행됩니다. 결과는 CI에서 확인합니다. |
 | Vercel Preview 배포 | 미검증 | 빌드 설정 변경 후 Preview 배포 확인 필요 |
 | Vercel Production 배포 | 미검증 | Preview와 회귀 테스트 통과 전 production 변경 금지 |
-| 계정 삭제·보존 정책 | 차단 | 불변 `save_ledger`와 사용자 삭제 동작을 PostgreSQL에서 재현하고 정책을 결정해야 함 |
+| 계정 삭제·보존 정책 | 검증 대기 (이 브랜치 CI) | `cr.forbid_ledger_change()`가 계정 삭제 트랜잭션에서만 DELETE를 허용합니다. 일반 삭제 차단과 계정 삭제 후 데이터 제거를 PostgreSQL 테스트로 확인합니다. |
 | 로그인 IP 제한 | 부분 통과 | Vercel 공식 요청 헤더 문서는 `X-Forwarded-For`가 플랫폼에서 덮어써지며 외부 입력값을 그대로 전달하지 않는다고 명시합니다. Vercel 외부에 배포할 때는 신뢰 프록시 설정이 필요합니다. |
-| 개인정보 처리방침 | 차단 | 초안. 운영자 연락처, 보관 기간, DB 사업자, 미성년자 처리 미확정 |
+| 개인정보 처리방침 | 통과 (내용 확정) | `frontend/public/privacy.html`에 수집 항목, 보관 기간, 삭제 범위, 위탁·국외 처리, 문의, 만 14세 미만 가입 불가를 실제 동작에 맞춰 기재. 법률 검토는 별도. |
 | 실제 사용자 파일럿 | 미검증 | 참여자·시나리오·동의·피드백 기록 없음 |
 
 ## 현 브랜치에서 확인한 성능·접근성 기초값
