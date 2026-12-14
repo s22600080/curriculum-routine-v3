@@ -10,9 +10,9 @@
 |---|---|---|---|---|
 | 1 | 커리큘럼 루틴 v1 (화면 표기 v2.1) | 단일 HTML | 2026-12-05 **42점 (F)** | 입력창·선택·초점이 1초마다 초기화됨(컴포넌트를 `App` 안에 정의한 것이 원인). 잘못된 백업을 가져오면 흰 화면 → 구조를 고침 |
 | 2 | v2.1 통합 패키지 | HTML + FastAPI + PostgreSQL | 2026-12-05 **55점 (F)** (화면만 채점) | 서버: 기록 되돌리기가 500 오류, 사용자 생성 API 없음, 인증이 `X-User-Id` 헤더뿐. 코드와 README에 DB 기본 비밀번호(`postgres:postgres`) → 계정과 서버를 제대로 설계 |
-| 3 | [MyCurren](https://github.com/s22600080/mycurren) | 단일 HTML(약 130KB), 이후 FastAPI + SQLite 서버판 추가 | 검증 시나리오 19개 중 18개 통과(가상 브라우저) | 데이터가 브라우저 하나에만 있어 다기기·서버 백업이 안 됨 → 서버 저장으로 |
-| 4 | [unified-planner](https://github.com/s22600080/unified-planner) | 단일 HTML(약 155KB). 커리큘럼 워크스페이스와 디지털 플래너를 통합 | 점검하지 않음. 배포 상태도 확인하지 못함 | 같은 한계. v3가 대체 |
-| 5 | [curriculum-app](https://github.com/s22600080/curriculum-app) | Expo · React Native · Supabase. 한동대 커리큘럼·공모전 매칭 | 이 기록에서는 실행 검증하지 않음 (타입 점검 스크립트와 Expo SDK 정렬만 정리) | 방향이 달라 따로 진행 |
+| 3 | MyCurren | 단일 HTML(약 130KB), 이후 FastAPI + SQLite 서버판 추가 | 검증 시나리오 19개 중 18개 통과(가상 브라우저) | 데이터가 브라우저 하나에만 있어 다기기·서버 백업이 안 됨 → 서버 저장으로 |
+| 4 | unified-planner | 단일 HTML(약 155KB). 커리큘럼 워크스페이스와 디지털 플래너를 통합 | 점검하지 않음. 배포 상태도 확인하지 못함 | 같은 한계. v3가 대체 |
+| 5 | curriculum-app | Expo · React Native · Supabase. 한동대 커리큘럼·공모전 매칭 | 이 기록에서는 실행 검증하지 않음 (타입 점검 스크립트와 Expo SDK 정렬만 정리) | 방향이 달라 따로 진행 |
 | 6 | **v3 (이 저장소)** | React + FastAPI + PostgreSQL(Neon), PWA, Vercel | 수정본 HTML 참고 75점(12-05), 저장소 전체 **66점 (D)**(12-14) | 아래 참고 |
 
 66점은 배포 화면을 직접 보지 못해서 "반응형과 접근성"을 0점으로 둔 결과입니다. 화면을 확인하면 최대 77점 안팎이 됩니다.
@@ -43,8 +43,8 @@
 
 ## 옛 저장소
 
-합친 뒤에는 같은 기록을 `archive/` 아래에서 볼 수 있습니다.
+합친 옛 저장소 세 곳은 삭제했고, 내용은 아래 폴더에서 볼 수 있습니다. 합칠 때 이력을 다시 써서 커밋 해시는 원본과 다릅니다. 커밋 제목과 작성 시각은 그대로입니다.
 
-- [mycurren](https://github.com/s22600080/mycurren) → `archive/mycurren/`
-- [unified-planner](https://github.com/s22600080/unified-planner) → `archive/unified-planner/`
-- [curriculum-app](https://github.com/s22600080/curriculum-app) → `archive/curriculum-app/`
+- mycurren → `archive/mycurren/`
+- unified-planner → `archive/unified-planner/`
+- curriculum-app → `archive/curriculum-app/` (환경 변수 이름만 든 `.env.example`은 가져오지 않았습니다)
