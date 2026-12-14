@@ -33,7 +33,7 @@ def base_doc(revision, save=50):
         "session": None,
         "closed": [],
         "curricula": [{"id": "c1", "name": "시험", "end": "2026-12-31", "color": "#4c7ef3"}],
-        "tasks": [{"id": "t1", "cur": "c1", "title": "기초", "total": 300, "chunk": 40, "position": 0}],
+        "tasks": [{"id": "t1", "cur": "c1", "title": "기초", "total": 300, "chunk": 40, "position": 0, "pre": ""}],
         "slots": [],
         "fixed": [],
         "ledger": [],
