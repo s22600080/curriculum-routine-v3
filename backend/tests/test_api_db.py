@@ -139,6 +139,7 @@ def test_unexpected_server_error_is_500_with_message_and_no_change(client, monke
 def test_account_delete_removes_ledger_only_in_confirmed_delete_flow(client):
     token = client.headers["Authorization"].split(" ", 1)[1]
     with api.connect() as conn:
+        conn.execute("SET search_path TO cr, public")
         user = conn.execute(
             "SELECT user_id FROM auth_tokens WHERE token_hash = %s",
             (api.token_hash(token),),
