@@ -667,7 +667,7 @@ import './styles.css';
                   const rect=e.currentTarget.getBoundingClientRect();
                   moveSlot(id,day,Math.round((from+e.clientY-rect.top)/5)*5);
                 }}>
-                {fixedFor(data,day).filter(f=>f.end>from&&f.start<to).map((f,i)=><div key={f.id+i} className="fixed-block absolute left-1 right-1 rounded-md px-1.5 py-1 text-[9px] text-[#77727e] overflow-hidden" style={{top:Math.max(f.start-from,0),height:Math.min(f.end,to)-Math.max(f.start,from)}}>{f.title}</div>)}
+                {fixedFor(data,day).filter(f=>f.end>from&&f.start<to).map((f,i)=><div key={f.id+i} className="fixed-block absolute left-1 right-1 rounded-md px-1.5 py-1 text-[9px] text-[#6b6879] overflow-hidden" style={{top:Math.max(f.start-from,0),height:Math.min(f.end,to)-Math.max(f.start,from)}}>{f.title}</div>)}
                 {visible.filter(s=>s.day===day).map(s=>{
                   const c=courseOf(s),task=taskOf(s);
                   return <button type="button" key={s.id} draggable={s.status==='PLANNED'&&!s.pinned&&activeSlot?.id!==s.id} onDragStart={e=>e.dataTransfer.setData('text/plain',s.id)}
