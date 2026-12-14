@@ -94,6 +94,7 @@ def main():
     failures = []
     with psycopg.connect(url, row_factory=dict_row) as conn:
         R.ensure_cr_schema(conn)
+        conn.commit()  # commit schema first so the finally-block rollback does not undo it
         try:
             R.ensure_user(conn, uid, f"rt_{uid.hex[:8]}")
             doc = sample_doc(3)
