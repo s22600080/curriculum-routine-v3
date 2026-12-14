@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
 from psycopg.types.json import Json
 
+import ai
 import relational as R
 from pydantic import BaseModel, Field
 
@@ -483,6 +484,24 @@ def put_state(
                     (user_id, idempotency_key, Json(response)),
                 )
     return response
+
+class AiRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=ai.MAX_PROMPT)
+    max_tokens: int = Field(default=1500, ge=1, le=4000)
+
+
+@app.get("/api/v1/ai/status")
+def ai_status(user_id=Depends(current_user_id)):
+    return {"enabled": ai.enabled(), "model": ai.model() if ai.enabled() else None}
+
+
+@app.post("/api/v1/ai/json")
+def ai_json(body: AiRequest, user_id=Depends(current_user_id)):
+    try:
+        return {"result": ai.ask_json(body.prompt, body.max_tokens)}
+    except ai.AiError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message)
+
 
 @app.get("/health")
 def health():
