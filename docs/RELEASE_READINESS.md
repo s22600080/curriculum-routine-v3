@@ -23,20 +23,35 @@
 | 로컬 오프라인 자산 사전 캐시 | 통과 (사전 캐시 확인) | 서비스 워커 캐시에 index, JS, CSS, manifest, icon, privacy 페이지가 있음. 실제 네트워크 차단 재방문 시험은 남음 |
 | 백엔드 PostgreSQL 왕복 | 통과 (2026-12-14, 이 브랜치 CI) | CI 실행 `49211608875`: PostgreSQL 16 서비스에서 `roundtrip_check.py` 3개 시나리오와 `test_api_db.py` 8개 테스트 통과 |
 | Vercel Preview 배포 | 통과 (2026-12-14, PR #13) | Preview에서 로그인 화면 렌더, 외부 런타임 스크립트 없음, `/health` 200, 보호된 `/api/v1/state` 401, `robots.txt`·개인정보 페이지 응답 확인 |
-| Vercel Production 배포 | 미검증 | Preview와 회귀 테스트 통과 전 production 변경 금지 |
-| 계정 삭제·보존 정책 | 통과 (CI + Preview E2E) | 일반 원장 DELETE는 트리거가 차단하고, 계정 삭제는 200 후 토큰 401·재로그인 401을 Preview에서 확인. CI의 PostgreSQL 테스트로 사용자·원장·토큰 제거 확인 |
+| Vercel Production 배포 | 통과 (2026-12-14) | `main` 머지 커밋 `4bc38d1` 배포. 로그인 화면 렌더, 외부 런타임 스크립트 없음, 서비스 워커 활성, `/health` 200, `/api/v1/state` 401, `robots.txt`·개인정보 페이지 응답 확인 |
+| 계정 삭제·보존 정책 | 통과 (CI + Preview·Production E2E) | 일반 원장 DELETE는 트리거가 차단하고, 계정 삭제는 200 후 토큰 401·재로그인 401을 Preview와 Production에서 확인. CI의 PostgreSQL 테스트로 사용자·원장·토큰 제거 확인 |
 | 로그인 IP 제한 | 부분 통과 | Vercel 공식 요청 헤더 문서는 `X-Forwarded-For`가 플랫폼에서 덮어써지며 외부 입력값을 그대로 전달하지 않는다고 명시합니다. Vercel 외부에 배포할 때는 신뢰 프록시 설정이 필요합니다. |
-| 개인정보 처리방침 | 통과 (내용 확정) | `frontend/public/privacy.html`에 수집 항목, 보관 기간, 삭제 범위, 위탁·국외 처리, 문의, 만 14세 미만 가입 불가를 실제 동작에 맞춰 기재. Preview에서 `[확인 필요]` 없음 확인. 법률 검토는 별도. |
+| 개인정보 처리방침 | 통과 (내용 확정) | `frontend/public/privacy.html`에 수집 항목, 보관 기간, 삭제 범위, 위탁·국외 처리, 문의, 만 14세 미만 가입 불가를 실제 동작에 맞춰 기재. Preview와 Production에서 `[확인 필요]` 없음 확인. 법률 검토는 별도. |
 | 실제 사용자 파일럿 | 미검증 | 참여자·시나리오·동의·피드백 기록 없음 |
 
-## 현 브랜치에서 확인한 성능·접근성 기초값
+## 확인한 성능·접근성 기초값
 
-Vite preview 로그인 화면에서 측정했습니다. 이는 **로컬 빌드 기준**이며 Production 배포 결과가 아닙니다.
+로컬 Vite preview와 Production 로그인 화면에서 측정했습니다.
 
-- Lighthouse: 접근성 100, Best Practices 100, SEO 100
+- Lighthouse(Production, 2026-12-14): 접근성 100, Best Practices 100, SEO 100, 위반 0건
 - 콘솔 오류: 없음. 외부 런타임 스크립트 요청: 없음.
-- 생성된 첫 파티 번들: JavaScript 약 251 KB (gzip 약 77 KB), CSS 약 29 KB (gzip 약 7 KB)
+- 생성된 첫 파티 번들: JavaScript 약 251 KB (gzip 약 77 KB), CSS 약 28 KB (gzip 약 6.4 KB)
 - 화면이 로그인 전 상태일 때의 값입니다. 로그인 후 핵심 작업 흐름과 모바일 레이아웃은 별도 측정해야 합니다.
+
+## Production에서 확인한 핵심 흐름 (2026-12-14)
+
+`https://curriculum-routine-v3.vercel.app`(배포 커밋 `4bc38d1`)에서 테스트 전용 계정으로 실행하고 즉시 계정을 삭제했습니다.
+
+1. `/health` 200 `{"status":"ok","version":"3.1.0"}`
+2. 가입 `201` → 빈 상태 조회 `200 {"data": null}`
+3. 커리큘럼·학습 항목·일정·세이브 원장 항목을 포함한 상태 저장 `200 {"revision": 1}`
+4. 같은 토큰으로 상태 조회 `200`, 저장 내용과 원장 2행 확인
+5. 세션 목록 조회 `200`
+6. 계정 삭제 `200 {"deleted": true}`
+7. 삭제 후 같은 토큰 `401`, 같은 계정으로 재로그인 `401`
+8. `robots.txt` 200 (`Disallow: /api/`)
+
+Production Lighthouse(대시보드): 접근성 100, Best Practices 100, SEO 100. 초기 측정에서 작은 회색 라벨 2곳이 4.44:1로 기준(4.5:1)에 미달해 `--color-muted`를 `#6b6879`로 올렸고(PR #14), 재측정에서 위반 0건입니다.
 
 ## Preview에서 확인한 핵심 흐름 (2026-12-14)
 
@@ -74,7 +89,7 @@ Preview는 Vercel Deployment Protection(SSO)이 켜져 있어 인증된 브라�
 - [ ] 개인정보 처리방침을 실제 운영 주체와 처리 흐름에 맞춰 확정
 - [ ] 스크린샷·사용 가이드·지원 문의 경로 준비
 - [ ] Preview에서 체크리스트 실행 후 Production 배포
-- [ ] 배포 URL에서 핵심 경로와 `/health` 확인, 배포 커밋 SHA 기록
+- [x] 배포 URL에서 핵심 경로와 `/health` 확인, 배포 커밋 SHA 기록
 - [ ] 실제 파일럿 참여자 피드백과 수정 이력 기록
 
 ## 원칙
