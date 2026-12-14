@@ -25,7 +25,9 @@ from pydantic import BaseModel, Field
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/curriculum_routine")
 BASE_DIR = Path(__file__).resolve().parent
-FRONTEND_DIR = BASE_DIR.parent / "frontend"
+FRONTEND_ROOT = BASE_DIR.parent / "frontend"
+BUILT_FRONTEND_DIR = FRONTEND_ROOT / "dist"
+FRONTEND_DIR = BUILT_FRONTEND_DIR if (BUILT_FRONTEND_DIR / "index.html").is_file() else FRONTEND_ROOT
 SCHEMA_PATH = BASE_DIR / "schema.sql"
 TOKEN_DAYS = 30
 MAX_STATE_BYTES = 2_000_000

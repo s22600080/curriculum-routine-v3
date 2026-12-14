@@ -5,6 +5,7 @@ __pycache__/
 .env.*
 .vercel/
 node_modules/
+frontend/dist/
 
 .vercel
 .env*
