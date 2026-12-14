@@ -3,14 +3,14 @@
 ## 현재 상태
 
 - 운영 DB의 `public` 스키마: 기존 서비스 테이블 (users, auth_tokens, user_documents, login_attempts, idempotency_keys). 실제 서비스가 읽고 쓰는 곳.
-- 운영 DB의 `cr` 스키마: 명세 DDL(`database/curriculum_routine_schema_v2.1.sql`) 적용 완료. 테이블 45개, ENUM 17개, 트리거 6개. 아직 아무 코드도 쓰지 않습니다.
+- 운영 DB의 `cr` 스키마: 명세 DDL(`database/curriculum_routine_schema_v2.1.sql`) 적용 완료. 테이블 45개, ENUM 17개, 트리거 6개. `backend/relational.py`가 상태 문서를 이 스키마에 저장합니다(아래 '완료 상태' 참고).
 - 생성 스크립트: `backend/migrations/001_create_cr_schema.py` (멱등).
 
 ## 매핑 결정
 
 | 화면 데이터 | 명세 테이블 | 비고 |
 |---|---|---|
-| 계정 | `cr.users` + `cr.user_sessions` | 명세 `users`에는 로그인 아이디가 없어 `username` 컬럼을 추가. 토큰은 `user_sessions.refresh_hash`에 저장 |
+| 계정 | `cr.users` + `cr.user_sessions` | 명세 `users`에는 로그인 아이디가 없어 `username` 컬럼을 추가. 계획안. 실제 로그인 토큰은 `public.auth_tokens`에 SHA-256 해시로 저장 |
 | 설정(cap, weekend, start, end, break, max, days) | `user_settings` + `day_availability`(요일 7행) | `daily_cap_minutes`는 30~480 CHECK 준수 |
 | 모드 | `user_settings.current_mode` | 회복 단계 카운터는 client_meta |
 | 커리큘럼 | `curricula` | `end` → `target_end_date`, 보관 → `deleted_at` |
@@ -37,18 +37,19 @@
 
 ## 완료 상태 (갱신)
 
-- 저장 원본: cr.* 명세 테이블 (ackend/relational.py). public.user_documents는 revision 관리와 백업용으로만 남김.
-- 왕복 테스트: ackend/tests/roundtrip_check.py 3개 시나리오 통과 (초기 저장, 수정·되돌리기·원장 추가, 초기화).
+- 저장 원본: cr.* 명세 테이블 (backend/relational.py). public.user_documents는 revision 관리와 백업용으로만 남김.
+- 왕복 테스트: backend/tests/roundtrip_check.py 3개 시나리오 통과 (초기 저장, 수정·되돌리기·원장 추가, 초기화).
 - 실서버 테스트 통과: 빈 상태 조회, 저장, 겹침 422, 오래된 revision 409, 멱등 재전송, 삭제 후 cr 행 정리.
-- 기존 사용자 이전: ackend/migrations/002_import_legacy.py 실행 완료 (실패 0건).
+- 기존 사용자 이전: backend/migrations/002_import_legacy.py 실행 완료 (실패 0건).
 - 잔액 불일치는 거부하지 않고 '잔액 보정' 원장 행을 추가함.
 
 ## 남은 과제 (명세 기준)
 
 1. 명세 §12 엔드포인트별 API (현재는 문서 단위 저장만 제공).
-2. 이메일 인증, 비밀번호 재설정, 기기별 세션·강제 로그아웃 (§14).
-3. 개인정보 안내 문서와 출시 게이트 (§14, §16).
-4. §16 핵심 테스트 중 나머지 (경계 시각, 동시 세션, 자정 넘김 등).
+2. 이메일 인증, 비밀번호 재설정 (§14). 기기별 세션·강제 로그아웃·비밀번호 변경·계정 삭제는 코드에 구현되어 있습니다.
+3. 계정 삭제와 세이브 원장 불변 트리거의 충돌 점검: `cr.users` 삭제가 `cr.save_ledger`의 `ON DELETE CASCADE`를 거치면서 `save_ledger_immutable` 트리거에 막힐 수 있습니다(정적 분석, DB에서 미검증). 스키마 변경 또는 삭제 정책을 정해야 합니다.
+4. 개인정보 안내 문서(`frontend/privacy.html`)의 [확인 필요] 항목 확정과 출시 게이트 (§14, §16).
+5. §16 핵심 테스트 중 나머지 (경계 시각, 동시 세션, 자정 넘김 등).
 
 ## 이전 계획 (참고)
 
