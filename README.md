@@ -12,7 +12,7 @@
 - 개인 학습 루틴·목표 관리
 - Supabase 기반 인증/데이터 동기화
 - Expo Router 기반 스크린 네비게이션
-- NativeWind(Tailwind) 스타일링, 다크/라이트 대응
+- NativeWind(Tailwind) 스타일링 (라이트 모드 기준, `app.json`의 `userInterfaceStyle: light`)
 
 ## 기술 스택
 
@@ -41,6 +41,7 @@ cp .env.example .env
 
 npx expo start          # 개발 서버
 npx expo start --web    # 웹
+npm run typecheck       # TypeScript 타입 검사 (tsc --noEmit)
 ```
 
 ## 환경 변수
@@ -50,7 +51,9 @@ npx expo start --web    # 웹
 | `EXPO_PUBLIC_SUPABASE_URL` | Supabase 프로젝트 URL |
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon 키 |
 
-`.env` 는 저장소에서 제외되며, 실제 값은 커밋하지 않습니다.
+두 값이 없으면 `lib/supabase.ts`에서 시작 시 오류가 납니다. `.env` 는 저장소에서 제외되며, 실제 값은 커밋하지 않습니다.
+
+앱은 익명 로그인(`signInAnonymously`)을 사용하므로, Supabase 대시보드에서 Anonymous sign-ins가 켜져 있어야 합니다.
 
 ## 프로젝트 구조
 
@@ -68,8 +71,11 @@ types/        # 타입 정의
 작업 중인 개인 프로젝트입니다. 아래 항목은 아직 미완료일 수 있습니다.
 
 - 자동 배포 파이프라인 없음 (수동 빌드)
-- E2E/CI 없음
-- 백엔드 스키마는 별도 저장소 관리
+- 테스트 및 CI 없음 (타입 검사 `npm run typecheck`만 있음)
+- 이 저장소에는 DB 스키마와 RLS 정책이 없습니다. `types/database.types.ts`는 수기로 작성된 타입이므로 실제 DB와 다를 수 있습니다.
+- 미션 재생성은 기존 미션 삭제 후 삽입으로 처리되어 중간 실패 시 미션이 사라질 수 있습니다.
+- 데이터 조회 실패 시 오류 안내 없이 빈 화면이 나올 수 있습니다.
+- `app.json`에 `ios.bundleIdentifier`, `android.package`가 없어 네이티브 빌드 전에 설정이 필요합니다.
 
 ## 라이선스
 
