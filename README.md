@@ -1,6 +1,8 @@
 # unified-planner
 
-커리큘럼 루틴 워크스페이스 + 디지털 플래너를 하나로 통합한 **단일 HTML 웹 앱**.
+> **보관용 안내**: 이 저장소는 단일 HTML 통합 버전입니다. 계정 기반의 최신 구현은 [curriculum-routine-v3](https://github.com/s22600080/curriculum-routine-v3)를 보세요.
+
+커리큘럼 루틴 워크스페이스 + 디지털 플래너를 하나로 통합한 **단일 HTML 웹 앱**. 앱 표시 이름은 **MyCurren**입니다.
 
 ## 소개
 
@@ -38,6 +40,7 @@ HTML + CSS + Vanilla JavaScript (단일 파일), `localStorage` 영속화
 
 - AI 기능(학습 자료로 커리큘럼 만들기, 이해도 점검 퀴즈 생성, AI 약점 진단)과 기기 간 동기화는 claude.ai 환경의 `claude` 객체가 있을 때만 동작합니다. 그 밖의 호스팅(예: Vercel)에서는 AI 기능이 "사용할 수 없어요"를 표시하거나 규칙 기반 문항으로 대신하고, 동기화는 꺼진 상태로 동작합니다.
 - 데이터는 이 브라우저의 `localStorage`에만 저장됩니다. 기기를 옮길 때는 설정 화면의 내보내기/가져오기로 수동 이동합니다.
+- 고정 일정(요일별 수업·근무 시간)은 기본값이 없습니다. 설정 화면에서 직접 입력합니다. 설정의 초기화는 저장 데이터와 고정 일정을 모두 지우고 빈 상태로 되돌립니다(직전 백업은 남습니다).
 
 ## 설치 / 실행
 
@@ -50,6 +53,12 @@ npx serve .
 ```
 
 또는 Vercel 정적 배포: `https://unified-planner-steel.vercel.app`
+
+## 관련 저장소
+
+- [curriculum-routine-v3](https://github.com/s22600080/curriculum-routine-v3): 계정 기반 구현(FastAPI + PostgreSQL, PWA)
+- [curriculum-app](https://github.com/s22600080/curriculum-app): Expo / React Native 구현
+- [mycurren](https://github.com/s22600080/mycurren): 단일 HTML 구현
 
 ## 라이선스
 
