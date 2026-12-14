@@ -25,6 +25,10 @@ export function isAppRole(value: string): value is AppRole {
   return ONBOARDING_ROLES.some((item) => item.value === value);
 }
 
+export function getRoleLabel(value: string): string {
+  return ONBOARDING_ROLES.find((item) => item.value === value)?.label ?? value;
+}
+
 export const SKILL_TAG_OPTIONS: { value: string; label: string }[] = [
   { value: 'IT_TREND', label: 'IT 트렌드 정리' },
   { value: 'FIGMA_BASIC', label: 'Figma 기초' },

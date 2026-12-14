@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MissionCard } from '../../components/roadmap/MissionCard';
 import { useMissions } from '../../hooks/useMissions';
 import { useProfile } from '../../hooks/useProfile';
-import { isAppRole } from '../../lib/onboardingStore';
+import { getRoleLabel, isAppRole } from '../../lib/onboardingStore';
 import type { AppRole } from '../../types/database.types';
 
 export default function RoadmapScreen() {
@@ -44,7 +44,7 @@ export default function RoadmapScreen() {
       <ScrollView className="flex-1 px-5 py-6">
         <Text className="text-2xl font-bold text-slate-900">나의 로드맵</Text>
         <Text className="mt-1 text-sm text-slate-500">
-          {role} · {currentSemester === 9 ? '취준생' : `${currentSemester}학기`}
+          {getRoleLabel(role)} · {currentSemester === 9 ? '취준생' : `${currentSemester}학기`}
         </Text>
 
         <View className="mt-4 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
