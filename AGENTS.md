@@ -32,3 +32,12 @@ Phase A~H 순서. 각 Phase 끝에 문법 검사와 동작 확인 후 `[상태 �
 ## 위치
 - 프로젝트: `C:\ai-projects\mycurren` (Vault 밖)
 - 결과물: `MyCurren.html` (단일 파일, 기존 `curriculum-routine/index.html`은 건드리지 않음)
+
+## 서버판 예외 (2026-12-14)
+
+- 기본 단일 HTML(MyCurren.html)의 규칙(규칙 1~14)은 그대로 적용합니다.
+- 서버판(MyCurren.server.html, ackend/)은 같은 규칙을 따르되 아래 예외를 허용합니다.
+  - 학습 기록을 사용자가 직접 실행하는 로컬 서버(127.0.0.1)에 저장합니다. 서버 외부로 보내지 않습니다.
+  - AI 기능은 사용자가 누를 때만 입력 내용을 Anthropic API로 보냅니다. 설정 화면에 전송 안내를 표시합니다.
+  - API 키는 서버 환경변수(ANTHROPIC_API_KEY)에만 둡니다. 브라우저나 HTML에는 두지 않습니다.
+- 규칙 9("외부 전송 금지")는 위 AI 입력 전송에 한해 예외입니다. 그 밖의 외부 전송은 허용하지 않습니다.
