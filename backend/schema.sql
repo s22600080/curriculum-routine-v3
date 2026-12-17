@@ -47,3 +47,20 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
 ALTER TABLE idempotency_keys ADD COLUMN IF NOT EXISTS request_hash text;
 
 ALTER TABLE auth_tokens ADD COLUMN IF NOT EXISTS device_label text;
+
+-- AI 코치 (추가 전용 변경). 동의 기록과 사용 횟수만 저장하고, 질문·응답 내용은 저장하지 않는다.
+-- 롤백: DROP TABLE ai_usage; DROP TABLE ai_consents;
+CREATE TABLE IF NOT EXISTS ai_consents (
+    user_id      uuid PRIMARY KEY REFERENCES users (user_id) ON DELETE CASCADE,
+    version      int NOT NULL,
+    consented_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS ai_usage (
+    usage_id   bigserial PRIMARY KEY,
+    user_id    uuid NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS ai_usage_user_time_idx ON ai_usage (user_id, created_at);
+CREATE INDEX IF NOT EXISTS ai_usage_time_idx ON ai_usage (created_at);

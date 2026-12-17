@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- AI coach (opt-in). A user who consents can ask for advice; the server builds a numbers-only summary of the last 14 days and the next 7 days, shows it for preview, and sends it to the Anthropic API only after the user confirms. Names are excluded unless the user turns them on. Questions and answers are not stored; only the consent record and usage timestamps are. Limits: 5 per user and 300 overall per 24 hours. Needs `ANTHROPIC_API_KEY`. Not yet verified against the real API or deployed service.
+- `ai_consents` and `ai_usage` tables (additive schema change; rollback statements are in `backend/schema.sql`) and `docs/AI_COACH.md`.
+- Tests: 32 PostgreSQL-backed API and summary tests and 7 frontend tests.
+
+### Privacy
+- The privacy policy no longer says learning data is never sent to an external AI service. It now describes exactly what the opt-in coach sends, to whom, and how consent is withdrawn. The in-app policy note and README were updated to match. **The policy text needs review and a new effective date before this ships.**
+
 ### Changed
 - The frontend is now built with Vite (React 18, Tailwind CSS 4, lucide-react). The browser no longer downloads Babel, Tailwind, or React from a CDN, and JSX is no longer compiled at runtime. First-party JS is about 251 KB (77 KB gzip); CSS is about 28 KB (6.4 KB gzip).
 - The service worker precaches the generated bundle and is regenerated on every build.

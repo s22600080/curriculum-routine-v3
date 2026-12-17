@@ -311,6 +311,77 @@ import './styles.css';
       </div>;
     }
 
+    function AiCoach(){
+      const [status,setStatus]=useState(null);
+      const [titles,setTitles]=useState(false);
+      const [question,setQuestion]=useState('');
+      const [preview,setPreview]=useState(null);
+      const [advice,setAdvice]=useState('');
+      const [msg,setMsg]=useState('');
+      const [busy,setBusy]=useState(false);
+      const jsonHeaders=()=>({'Content-Type':'application/json',...authHeaders()});
+      const messageOf=(b,fallback)=>typeof b.message==='string'?b.message:fallback;
+      async function loadStatus(){
+        try{const r=await fetch('/api/v1/ai/status',{headers:authHeaders()});if(r.ok)setStatus(await r.json());else setMsg('상태를 확인하지 못했어요.');}
+        catch(e){setMsg('서버에 연결하지 못했어요.');}
+      }
+      useEffect(()=>{loadStatus();},[]);
+      async function call(fn){setBusy(true);setMsg('');try{await fn();}catch(e){setMsg('서버에 연결하지 못했어요.');}finally{setBusy(false);}}
+      const consent=()=>call(async()=>{
+        const r=await fetch('/api/v1/ai/consent',{method:'POST',headers:jsonHeaders(),body:JSON.stringify({version:status.consent_version})});
+        const b=await r.json().catch(()=>({}));
+        if(r.ok)loadStatus();else setMsg(messageOf(b,'동의를 저장하지 못했어요.'));
+      });
+      const withdraw=()=>call(async()=>{
+        const r=await fetch('/api/v1/ai/consent',{method:'DELETE',headers:authHeaders()});
+        if(r.ok){setPreview(null);setAdvice('');setMsg('동의를 철회했어요. 더 이상 코치에게 데이터를 보내지 않아요.');loadStatus();}
+        else setMsg('철회하지 못했어요. 다시 시도해 주세요.');
+      });
+      const showPreview=()=>call(async()=>{
+        setAdvice('');
+        const r=await fetch('/api/v1/ai/preview',{method:'POST',headers:jsonHeaders(),body:JSON.stringify({include_titles:titles})});
+        const b=await r.json().catch(()=>({}));
+        if(r.ok)setPreview(b);else{setPreview(null);setMsg(messageOf(b,'보낼 내용을 만들지 못했어요.'));}
+      });
+      const ask=()=>call(async()=>{
+        const r=await fetch('/api/v1/ai/coach',{method:'POST',headers:jsonHeaders(),body:JSON.stringify({include_titles:titles,summary_hash:preview.summary_hash,question:question.trim()})});
+        const b=await r.json().catch(()=>({}));
+        if(r.ok){setAdvice(b.advice);setStatus(v=>({...v,remaining_today:b.remaining_today}));}
+        else{setMsg(messageOf(b,'코치가 답하지 못했어요.'));if(r.status===409)setPreview(null);}
+        if(r.status===429)loadStatus();
+      });
+      if(!status)return <p role="status" className="text-xs text-muted">{msg||'불러오는 중…'}</p>;
+      if(!status.enabled)return <p role="status" className="text-xs leading-5 text-amber-900 rounded-lg bg-amber-50 border border-amber-200 p-3">이 서버에는 AI 코치가 아직 설정되지 않았어요.</p>;
+      if(!status.consented)return <div className="space-y-3">
+        <h3 className="text-xs font-semibold">AI 코치를 쓰기 전에 확인해 주세요</h3>
+        <ul className="list-disc pl-4 space-y-1.5 text-xs leading-5 text-muted">
+          <li>코치에게 물어볼 때만, 최근 14일 학습 기록 요약과 앞으로 7일 계획 분량이 Anthropic(미국)의 AI 서비스로 전송돼요. 자동으로 보내지 않아요.</li>
+          <li>기본은 과목·학습 이름 없이 분 단위 숫자만 보내요. 이름은 직접 켤 때만 포함돼요.</li>
+          <li>보내기 전에 전송할 내용을 그대로 확인할 수 있어요.</li>
+          <li>질문과 답변은 이 서비스에 저장하지 않아요. 이용 시각과 동의 기록만 남아요.</li>
+          <li>Anthropic이 요청을 처리하는 방식은 Anthropic의 정책을 따라요.</li>
+          <li>동의는 언제든 철회할 수 있어요.</li>
+        </ul>
+        <Button primary className="w-full" disabled={busy} onClick={consent}>동의하고 시작하기</Button>
+        {msg&&<p role="status" className="text-xs text-red-700">{msg}</p>}
+        <a className="block text-center text-[11px] text-muted underline" href="/privacy.html">개인정보 처리방침</a>
+      </div>;
+      return <div className="space-y-3">
+        <p className="text-xs leading-5 text-muted">최근 학습 기록을 바탕으로 이번 주 조정 방법을 제안해 드려요. 오늘 남은 횟수: {status.remaining_today}회</p>
+        <label className="flex items-center gap-2 text-xs text-ink"><input type="checkbox" checked={titles} onChange={e=>{setTitles(e.target.checked);setPreview(null);setAdvice('');}}/>과목·학습 이름도 함께 보내기</label>
+        <label className="grid gap-1 text-xs text-muted">궁금한 점 (선택, 200자 이내)<textarea className="rounded-lg border border-line px-3 py-2 text-sm text-ink" rows={2} maxLength={200} value={question} onChange={e=>setQuestion(e.target.value)}/></label>
+        <Button className="w-full" disabled={busy} onClick={showPreview}>보낼 내용 미리보기</Button>
+        {preview&&<div className="space-y-2">
+          <p className="text-xs font-semibold">아래 내용이 전송돼요{question.trim()?' (궁금한 점 포함)':''}</p>
+          <pre aria-label="전송할 내용" className="max-h-48 overflow-auto rounded-lg bg-paper border border-line p-3 text-[11px] leading-4 text-ink">{JSON.stringify(preview.summary,null,2)}</pre>
+          <Button primary className="w-full" disabled={busy||status.remaining_today<1} onClick={ask}>이 내용으로 코치에게 물어보기</Button>
+        </div>}
+        {advice&&<div className="rounded-lg border border-line bg-white p-3 space-y-2"><p aria-label="코치의 조언" className="whitespace-pre-wrap text-sm leading-6 text-ink">{advice}</p><p className="text-[11px] text-muted">AI가 만든 조언이에요. 참고용으로만 쓰고, 판단은 직접 해 주세요.</p></div>}
+        {msg&&<p role="status" className="text-xs leading-5 text-muted">{msg}</p>}
+        <button type="button" className="text-[11px] text-muted underline" disabled={busy} onClick={withdraw}>동의 철회</button>
+      </div>;
+    }
+
     function DeleteAccountForm(){
       const [password,setPassword]=useState('');
       const [error,setError]=useState('');
@@ -1020,7 +1091,7 @@ import './styles.css';
           <Button primary className="w-full mt-4" onClick={()=>mutate(d=>{if(!d.closed.includes(today))d.closed.push(today);},'오늘의 마감을 기록했어요. 미기록 학습은 그대로 보존했어요.')}>하루 마감 기록</Button>
         </Modal>;
         if(modal.type==='policies')return <Modal {...shared} wide title="확정 정책 및 저장 안내" description="커리큘럼 루틴 v2.1 · 16개 구현 기준">
-          <div className="rounded-lg bg-[#f5f1fc] text-[#65469e] text-xs leading-6 p-4 mb-5">학습 데이터는 계정별로 서버(PostgreSQL)에 저장되고 여러 기기에서 함께 봅니다. 변경은 서버 버전(revision)을 확인해 저장하며, 다른 기기에서 먼저 바뀌면 충돌을 알려 드립니다. 푸시 알림과 AI 코치는 아직 연결되지 않았습니다.</div>
+          <div className="rounded-lg bg-[#f5f1fc] text-[#65469e] text-xs leading-6 p-4 mb-5">학습 데이터는 계정별로 서버(PostgreSQL)에 저장되고 여러 기기에서 함께 봅니다. 변경은 서버 버전(revision)을 확인해 저장하며, 다른 기기에서 먼저 바뀌면 충돌을 알려 드립니다. AI 코치는 동의한 뒤 직접 요청할 때만 학습 요약을 외부 AI 서비스(Anthropic)로 보냅니다. 푸시 알림은 아직 연결되지 않았습니다.</div>
           <ol className="divide-y divide-line">{POLICIES.map(([title,text],i)=><li key={title} className="py-3"><h3 className="text-xs font-semibold">{i+1}. {title}</h3><p className="text-xs text-muted leading-6 mt-1">{text}</p></li>)}</ol>
         </Modal>;
         if(modal.type==='backup')return <Modal {...shared} title="내 학습 데이터 관리" description="학습 데이터는 계정별로 서버에 저장되고, 이 브라우저에는 사본이 남아요. 중요한 기록은 정기적으로 백업하세요.">
@@ -1036,6 +1107,7 @@ import './styles.css';
         if(modal.type==='logout')return <Modal {...shared} title="저장되지 않은 변경이 있어요" description="지금 로그아웃하면 서버에 저장되지 않은 변경이 이 기기에서 지워지고 되돌릴 수 없어요.">
           <div className="space-y-3"><Button className="w-full" icon={Download} onClick={exportUnsynced}>먼저 백업 파일로 내보내기</Button><div className="flex gap-3"><Button className="flex-1" onClick={close}>취소</Button><Button className="flex-1 !text-red-700" onClick={()=>logout(modal.everywhere)}>그래도 로그아웃</Button></div></div>
         </Modal>;
+        if(modal.type==='coach')return <Modal {...shared} title="AI 코치" description="내가 요청할 때만, 보낼 내용을 확인한 뒤에 조언을 받아요."><AiCoach/></Modal>;
         if(modal.type==='security')return <Modal {...shared} title="보안 · 로그인 기기" description="로그인된 기기를 확인하고, 필요하면 로그아웃하거나 비밀번호를 바꿀 수 있어요."><SecurityPanel onLogoutAll={()=>requestLogout(true)}/></Modal>;
         if(modal.type==='deleteAccount')return <Modal {...shared} title="계정을 삭제할까요?" description="계정과 모든 학습 데이터가 영구 삭제되며 되돌릴 수 없어요."><DeleteAccountForm/></Modal>;
         if(modal.type==='reset')return <Modal {...shared} title="모든 학습 데이터를 지울까요?" description="커리큘럼, 학습, 일정, 기록, 세이브가 모두 삭제됩니다. 직전 상태는 되돌리기로 복구할 수 있어요.">
@@ -1109,7 +1181,7 @@ import './styles.css';
 
             <footer className="mt-6 flex flex-wrap gap-2 justify-between text-[10px] text-muted">
               <span>오늘의 작은 실천이 내일의 실력이 됩니다.</span><button type="button" className="hover:text-brand flex items-center gap-1" onClick={()=>setModal({type:'policies'})}><Lock className="w-2.5 h-2.5" aria-hidden="true"/>서버 저장 · v3</button>
-              <button type="button" className="hover:text-brand" onClick={()=>requestLogout()}>로그아웃</button><button type="button" className="hover:text-brand" onClick={()=>setModal({type:'security'})}>보안·기기</button><a href="/privacy.html" className="hover:text-brand">개인정보 처리방침</a><button type="button" className="hover:text-red-700" onClick={()=>setModal({type:'deleteAccount'})}>계정 삭제</button>
+              <button type="button" className="hover:text-brand" onClick={()=>requestLogout()}>로그아웃</button><button type="button" className="hover:text-brand" onClick={()=>setModal({type:'coach'})}>AI 코치</button><button type="button" className="hover:text-brand" onClick={()=>setModal({type:'security'})}>보안·기기</button><a href="/privacy.html" className="hover:text-brand">개인정보 처리방침</a><button type="button" className="hover:text-red-700" onClick={()=>setModal({type:'deleteAccount'})}>계정 삭제</button>
             </footer>
           </div>
         </main>
@@ -1121,5 +1193,5 @@ import './styles.css';
     if(import.meta.env.PROD&&'serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js');
     if (!import.meta.env.VITEST) createRoot(document.getElementById('root')).render(<App/>);
 
-    export { App };
+    export { App, AiCoach };
   
