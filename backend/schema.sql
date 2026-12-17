@@ -47,3 +47,23 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
 ALTER TABLE idempotency_keys ADD COLUMN IF NOT EXISTS request_hash text;
 
 ALTER TABLE auth_tokens ADD COLUMN IF NOT EXISTS device_label text;
+
+-- 이메일 인증·비밀번호 재설정 (추가 전용 변경: 기존 컬럼·행은 건드리지 않는다)
+-- 롤백: DROP TABLE email_tokens; DROP INDEX users_email_verified_uidx; ALTER TABLE users DROP COLUMN email, DROP COLUMN email_verified_at;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at timestamptz;
+
+-- 인증이 끝난 주소만 계정 하나에 묶는다. 미인증 주소는 중복을 허용해 남의 주소 선점을 막는다.
+CREATE UNIQUE INDEX IF NOT EXISTS users_email_verified_uidx ON users (lower(email)) WHERE email_verified_at IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS email_tokens (
+    token_hash text PRIMARY KEY,
+    user_id    uuid NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+    purpose    text NOT NULL CHECK (purpose IN ('verify', 'reset')),
+    email      text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    expires_at timestamptz NOT NULL,
+    used_at    timestamptz
+);
+
+CREATE INDEX IF NOT EXISTS email_tokens_user_purpose_idx ON email_tokens (user_id, purpose, created_at);
