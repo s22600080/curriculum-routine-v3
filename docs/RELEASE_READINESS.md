@@ -27,6 +27,9 @@
 | 계정 삭제·보존 정책 | 통과 (CI + Preview·Production E2E) | 일반 원장 DELETE는 트리거가 차단하고, 계정 삭제는 200 후 토큰 401·재로그인 401을 Preview와 Production에서 확인. CI의 PostgreSQL 테스트로 사용자·원장·토큰 제거 확인 |
 | 로그인 IP 제한 | 부분 통과 | Vercel 공식 요청 헤더 문서는 `X-Forwarded-For`가 플랫폼에서 덮어써지며 외부 입력값을 그대로 전달하지 않는다고 명시합니다. Vercel 외부에 배포할 때는 신뢰 프록시 설정이 필요합니다. |
 | 개인정보 처리방침 | 통과 (내용 확정) | `frontend/public/privacy.html`에 수집 항목, 보관 기간, 삭제 범위, 위탁·국외 처리, 문의, 만 14세 미만 가입 불가를 실제 동작에 맞춰 기재. Preview와 Production에서 `[확인 필요]` 없음 확인. 법률 검토는 별도. |
+| 백업·복원 시험 스크립트 | 통과 (로컬 PostgreSQL 16) | `scripts/backup_restore_drill.sh`: 정상 복원, 같은 DB·비어 있지 않은 DB 거부, 행 수 불일치 감지를 확인. 이 과정에서 확장(`btree_gist`) 누락 문제를 찾아 고침. 절차는 `docs/BACKUP_RESTORE.md` |
+| 운영 DB 백업·복원 | 미검증 | 운영 DB에서 스크립트와 앱 확인 체크리스트를 실행하고 기록 양식을 채우지 않았음. 자동 백업 주기·보관 기간·복구 목표도 미확정 |
+| 모바일 실기기 시험 | 미검증 | `docs/MOBILE_TEST_CHECKLIST.md`를 실제 iOS·Android 기기에서 실행하지 않았음 |
 | 실제 사용자 파일럿 | 미검증 | 참여자·시나리오·동의·피드백 기록 없음 |
 
 ## 확인한 성능·접근성 기초값
