@@ -241,33 +241,59 @@ import './styles.css';
       </div>;
     }
 
-    function AuthScreen({onAuthed,note}){
-      const [mode,setMode]=useState('login');
+    function AuthScreen({onAuthed,note,resetToken,onResetDone}){
+      const [mode,setMode]=useState(resetToken?'reset':'login');
       const [username,setUsername]=useState('');
       const [password,setPassword]=useState('');
+      const [email,setEmail]=useState('');
       const [error,setError]=useState('');
+      const [info,setInfo]=useState('');
       const [busy,setBusy]=useState(false);
+      const post=(url,payload)=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      const messageOf=body=>typeof body.message==='string'?body.message:'요청을 처리하지 못했어요.';
+      function go(next){setMode(next);setError('');setInfo('');}
       async function submit(e){
-        e.preventDefault();setError('');setBusy(true);
+        e.preventDefault();setError('');setInfo('');setBusy(true);
         try{
-          const r=await fetch(mode==='login'?'/api/v1/auth/login':'/api/v1/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username.trim(),password})});
+          if(mode==='forgot'){
+            const r=await post('/api/v1/auth/password-reset/request',{email:email.trim()});
+            const body=await r.json().catch(()=>({}));
+            if(!r.ok){setError(messageOf(body));return;}
+            setInfo(messageOf(body));return;
+          }
+          if(mode==='reset'){
+            const r=await post('/api/v1/auth/password-reset/confirm',{token:resetToken,new_password:password});
+            const body=await r.json().catch(()=>({}));
+            if(!r.ok){setError(messageOf(body));return;}
+            onResetDone&&onResetDone();return;
+          }
+          const payload={username:username.trim(),password};
+          if(mode==='register'&&email.trim())payload.email=email.trim();
+          const r=await post(mode==='login'?'/api/v1/auth/login':'/api/v1/auth/register',payload);
           const body=await r.json().catch(()=>({}));
-          if(!r.ok){setError(typeof body.message==='string'?body.message:'요청을 처리하지 못했어요.');return;}
+          if(!r.ok){setError(messageOf(body));return;}
           onAuthed(body.token,username.trim().toLowerCase());
         }catch(err){setError('서버에 연결하지 못했어요. 연결 상태를 확인해 주세요.');}
         finally{setBusy(false);}
       }
+      const intro={login:'로그인하면 어느 기기에서든 같은 학습 계획을 볼 수 있어요.',register:'새 계정을 만들고 학습 계획을 시작하세요.',forgot:'인증한 이메일 주소를 입력하면 재설정 링크를 보내 드려요.',reset:'새 비밀번호를 정해 주세요. 바꾸면 모든 기기에서 로그아웃돼요.'}[mode];
+      const submitLabel={login:'로그인',register:'가입하고 시작하기',forgot:'재설정 메일 보내기',reset:'새 비밀번호로 바꾸기'}[mode];
       return <div className="min-h-screen grid place-items-center bg-paper p-4">
         <form onSubmit={submit} className="w-full max-w-sm rounded-2xl bg-white border border-line shadow-panel p-6 space-y-4">
           <h1 className="text-xl font-semibold">커리큘럼 루틴</h1>
-          <p className="text-xs text-muted leading-5">{mode==='login'?'로그인하면 어느 기기에서든 같은 학습 계획을 볼 수 있어요.':'새 계정을 만들고 학습 계획을 시작하세요.'}</p>
-          {note&&<p role="status" className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs leading-5 text-amber-900">{note}</p>}
+          <p className="text-xs text-muted leading-5">{intro}</p>
+          {note&&mode==='login'&&<p role="status" className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs leading-5 text-amber-900">{note}</p>}
           {location.protocol==='file:'&&<p role="alert" className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs leading-5 text-amber-900">파일을 직접 열면 서버에 연결할 수 없어 로그인할 수 없어요. <a className="underline" href="https://curriculum-routine-v3.vercel.app/">배포 주소</a>에서 열어 주세요.</p>}
-          <label className="grid gap-1 text-xs text-muted">아이디 (영문 소문자·숫자·_, 2~20자)<input className="rounded-lg border border-line px-3 py-2 text-sm text-ink" value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username" required minLength={2} maxLength={20}/></label>
-          <label className="grid gap-1 text-xs text-muted">비밀번호 (8자 이상)<input type="password" className="rounded-lg border border-line px-3 py-2 text-sm text-ink" value={password} onChange={e=>setPassword(e.target.value)} autoComplete={mode==='login'?'current-password':'new-password'} required minLength={8}/></label>
+          {(mode==='login'||mode==='register')&&<label className="grid gap-1 text-xs text-muted">아이디 (영문 소문자·숫자·_, 2~20자)<input className="rounded-lg border border-line px-3 py-2 text-sm text-ink" value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username" required minLength={2} maxLength={20}/></label>}
+          {mode==='register'&&<label className="grid gap-1 text-xs text-muted">이메일 (선택, 계정 복구용)<input type="email" className="rounded-lg border border-line px-3 py-2 text-sm text-ink" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="email" maxLength={254}/></label>}
+          {mode==='forgot'&&<label className="grid gap-1 text-xs text-muted">인증한 이메일 주소<input type="email" className="rounded-lg border border-line px-3 py-2 text-sm text-ink" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="email" required maxLength={254}/></label>}
+          {mode!=='forgot'&&<label className="grid gap-1 text-xs text-muted">{mode==='reset'?'새 비밀번호 (8자 이상)':'비밀번호 (8자 이상)'}<input type="password" className="rounded-lg border border-line px-3 py-2 text-sm text-ink" value={password} onChange={e=>setPassword(e.target.value)} autoComplete={mode==='login'?'current-password':'new-password'} required minLength={8}/></label>}
           {error&&<p role="alert" className="text-xs text-red-700">{error}</p>}
-          <button type="submit" disabled={busy} className="w-full rounded-lg bg-brand text-white py-2 text-sm font-semibold">{mode==='login'?'로그인':'가입하고 시작하기'}</button>
-          <button type="button" className="w-full text-xs text-brand hover:underline" onClick={()=>{setMode(mode==='login'?'register':'login');setError('');}}>{mode==='login'?'계정이 없나요? 가입하기':'이미 계정이 있나요? 로그인'}</button>
+          {info&&<p role="status" className="text-xs leading-5 text-emerald-800">{info}</p>}
+          <button type="submit" disabled={busy} className="w-full rounded-lg bg-brand text-white py-2 text-sm font-semibold">{submitLabel}</button>
+          {mode==='login'&&<button type="button" className="w-full text-xs text-brand hover:underline" onClick={()=>go('forgot')}>비밀번호를 잊으셨나요?</button>}
+          {(mode==='login'||mode==='register')&&<button type="button" className="w-full text-xs text-brand hover:underline" onClick={()=>go(mode==='login'?'register':'login')}>{mode==='login'?'계정이 없나요? 가입하기':'이미 계정이 있나요? 로그인'}</button>}
+          {(mode==='forgot'||mode==='reset')&&<button type="button" className="w-full text-xs text-brand hover:underline" onClick={()=>{if(mode==='reset'&&onResetDone)onResetDone(true);go('login');}}>로그인으로 돌아가기</button>}
           <a href="/privacy.html" className="block text-center text-[11px] text-muted hover:underline">개인정보 처리방침</a>
         </form>
       </div>;
@@ -278,10 +304,40 @@ import './styles.css';
       const [msg,setMsg]=useState('');
       const [cur,setCur]=useState('');
       const [next,setNext]=useState('');
+      const [mail,setMail]=useState(null);
+      const [mailInput,setMailInput]=useState('');
+      const [mailPassword,setMailPassword]=useState('');
+      const [mailMsg,setMailMsg]=useState('');
+      const jsonHeaders=()=>({'Content-Type':'application/json',...authHeaders()});
+      async function loadMail(){
+        try{const r=await fetch('/api/v1/auth/email',{headers:authHeaders()});if(r.ok){const b=await r.json();setMail(b);setMailInput(v=>v||b.email||'');}}catch(e){}
+      }
+      async function saveMail(e){
+        e.preventDefault();setMailMsg('');
+        const r=await fetch('/api/v1/auth/email',{method:'PUT',headers:jsonHeaders(),body:JSON.stringify({email:mailInput.trim(),password:mailPassword})});
+        const b=await r.json().catch(()=>({}));
+        if(!r.ok){setMailMsg(typeof b.message==='string'?b.message:'저장하지 못했어요.');return;}
+        setMailPassword('');
+        setMailMsg(b.sent?'확인 메일을 보냈어요. 메일의 링크를 열면 인증이 끝나요.':'이메일은 저장했지만 확인 메일을 보내지 못했어요. 잠시 뒤 다시 보내 주세요.');
+        loadMail();
+      }
+      async function resendMail(){
+        setMailMsg('');
+        const r=await fetch('/api/v1/auth/email/resend',{method:'POST',headers:authHeaders()});
+        const b=await r.json().catch(()=>({}));
+        setMailMsg(r.ok?'확인 메일을 다시 보냈어요.':(typeof b.message==='string'?b.message:'보내지 못했어요.'));
+      }
+      async function removeMail(){
+        setMailMsg('');
+        const r=await fetch('/api/v1/auth/email',{method:'DELETE',headers:jsonHeaders(),body:JSON.stringify({password:mailPassword})});
+        const b=await r.json().catch(()=>({}));
+        if(!r.ok){setMailMsg(typeof b.message==='string'?b.message:'삭제하지 못했어요. 비밀번호를 확인해 주세요.');return;}
+        setMailPassword('');setMailInput('');setMailMsg('이메일을 삭제했어요. 이제 비밀번호 재설정을 쓸 수 없어요.');loadMail();
+      }
       async function load(){
         try{const r=await fetch('/api/v1/auth/sessions',{headers:authHeaders()});if(r.ok){const b=await r.json();setSessions(b.sessions);}}catch(e){}
       }
-      useEffect(()=>{load();},[]);
+      useEffect(()=>{load();loadMail();},[]);
       async function revoke(id){
         const r=await fetch('/api/v1/auth/sessions/'+encodeURIComponent(id),{method:'DELETE',headers:authHeaders()});
         if(r.ok)load();else setMsg('로그아웃하지 못했어요.');
@@ -298,6 +354,18 @@ import './styles.css';
           <h3 className="text-xs font-semibold mb-2">로그인된 기기</h3>
           {sessions===null?<p className="text-xs text-muted">불러오는 중…</p>:<ul className="divide-y divide-line">{sessions.map(s=><li key={s.id} className="py-2 flex justify-between items-center text-xs"><span>{s.device}{s.current?' (이 기기)':''}<span className="block text-[10px] text-muted">{new Date(s.created_at).toLocaleString('ko-KR')} 로그인</span></span>{!s.current&&<button type="button" className="text-red-700 hover:underline" onClick={()=>revoke(s.id)}>로그아웃</button>}</li>)}</ul>}
           <Button className="w-full mt-3" onClick={onLogoutAll}>모든 기기에서 로그아웃</Button>
+        </section>
+        <section>
+          <h3 className="text-xs font-semibold mb-2">이메일 · 계정 복구</h3>
+          {mail===null?<p className="text-xs text-muted">불러오는 중…</p>:<p className="text-xs text-muted leading-5">{mail.email?<>{mail.email} · <strong className={mail.verified?'text-emerald-800':'text-amber-800'}>{mail.verified?'인증됨':'인증 대기 중'}</strong></>:'등록된 이메일이 없어요. 인증한 이메일이 있어야 비밀번호를 잊었을 때 재설정할 수 있어요.'}</p>}
+          <form onSubmit={saveMail} className="space-y-2 mt-2">
+            <input type="email" aria-label="이메일 주소" value={mailInput} onChange={e=>setMailInput(e.target.value)} autoComplete="email" required maxLength={254} className="w-full border border-line rounded-lg px-3 py-2 text-sm text-ink"/>
+            <input type="password" aria-label="이메일 변경·삭제용 비밀번호 확인" value={mailPassword} onChange={e=>setMailPassword(e.target.value)} autoComplete="current-password" required className="w-full border border-line rounded-lg px-3 py-2 text-sm text-ink"/>
+            <Button primary type="submit" className="w-full">{mail&&mail.email?'이메일 바꾸고 확인 메일 받기':'이메일 등록하고 확인 메일 받기'}</Button>
+            {mail&&mail.email&&!mail.verified&&<Button type="button" className="w-full" onClick={resendMail}>확인 메일 다시 보내기</Button>}
+            {mail&&mail.email&&<Button type="button" className="w-full" onClick={removeMail}>이메일 삭제</Button>}
+            {mailMsg&&<p role="status" className="text-xs text-muted leading-5">{mailMsg}</p>}
+          </form>
         </section>
         <section>
           <h3 className="text-xs font-semibold mb-2">비밀번호 변경</h3>
@@ -361,6 +429,7 @@ import './styles.css';
       const [token,setToken]=useState(()=>localStorage.getItem(TOKEN));
       const [sync,setSync]=useState('idle');
       const [authNote,setAuthNote]=useState('');
+      const [resetToken,setResetToken]=useState(null);
       const serverRev=useRef(null),syncBusy=useRef(false),latest=useRef(data),conflictRev=useRef(null);
       latest.current=data;
       const fileRef=useRef(null);
@@ -378,6 +447,28 @@ import './styles.css';
       function baseGet(){const v=localStorage.getItem(BASE_KEY);return v===null?null:Number(v);}
       function baseSet(v){try{localStorage.setItem(BASE_KEY,String(v));}catch(e){}}
       function backupSet(d){try{localStorage.setItem(CONFLICT_KEY,JSON.stringify(d));}catch(e){}}
+      useEffect(()=>{
+        // 메일 링크는 #verify=토큰 / #reset=토큰 형태다. 토큰이 주소창에 남지 않도록 읽자마자 지운다.
+        const m=/^#(verify|reset)=([A-Za-z0-9_-]{10,200})$/.exec(location.hash);
+        if(!m)return;
+        history.replaceState(null,'',location.pathname+location.search);
+        if(m[1]==='reset'){setResetToken(m[2]);return;}
+        (async()=>{
+          let message='이메일 인증에 실패했어요. 설정에서 인증 메일을 다시 받아 주세요.';
+          try{
+            const r=await fetch('/api/v1/auth/email/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:m[2]})});
+            const b=await r.json().catch(()=>({}));
+            message=r.ok?'이메일 인증이 끝났어요.':(typeof b.message==='string'?b.message:message);
+          }catch(e){message='서버에 연결하지 못했어요. 링크를 다시 열어 주세요.';}
+          if(localStorage.getItem(TOKEN))setToast(message);else setAuthNote(message);
+        })();
+      },[]);
+      function resetDone(cancelled){
+        setResetToken(null);
+        if(cancelled)return;
+        localStorage.removeItem(TOKEN);setToken(null);
+        setAuthNote('비밀번호를 바꿨어요. 새 비밀번호로 로그인해 주세요.');
+      }
       function sessionEnded(){
         let note='로그인이 만료됐어요. 다시 로그인해 주세요.';
         if(hasUnsynced()){
@@ -1054,7 +1145,8 @@ import './styles.css';
         return null;
       });
 
-      if(!token)return <main id="main-content"><AuthScreen note={authNote} onAuthed={signedIn}/></main>;
+      if(resetToken)return <main id="main-content"><AuthScreen key="reset" resetToken={resetToken} onResetDone={resetDone} note={authNote} onAuthed={signedIn}/></main>;
+      if(!token)return <main id="main-content"><AuthScreen key="auth" note={authNote} onAuthed={signedIn}/></main>;
       const syncLabel={idle:'',loading:'',pending:'저장 중',saved:'서버에 저장됨',offline:'오프라인 · 연결되면 자동 저장',conflict:'다른 기기와 충돌했어요',error:'저장하지 못했어요. 다시 시도합니다'}[sync];
       return <div className="min-h-screen lg:grid lg:grid-cols-[224px_minmax(0,1fr)]">
         <div className="hidden lg:block sticky top-0 h-dvh"><Sidebar/></div>

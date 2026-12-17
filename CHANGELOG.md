@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Email verification and password reset. Users can register an email in the security panel (or at sign-up), confirm it with a one-time link, and reset a forgotten password from the login screen. Mail is sent through Resend (`RESEND_API_KEY`, `MAIL_FROM`, `APP_BASE_URL`). Not yet verified against the deployed service.
+- `users.email`, `users.email_verified_at`, a partial unique index for verified addresses, and the `email_tokens` table (additive schema change; rollback statements are in `backend/schema.sql`).
+- Tests: 20 PostgreSQL-backed API tests, 4 mailer unit tests, and 8 frontend tests for the new flows.
+
+### Security
+- Reset links are single-use, expire after 30 minutes, are stored as SHA-256 hashes, and travel in the URL fragment. A completed reset signs the account out of every device.
+
 ### Changed
 - The frontend is now built with Vite (React 18, Tailwind CSS 4, lucide-react). The browser no longer downloads Babel, Tailwind, or React from a CDN, and JSX is no longer compiled at runtime. First-party JS is about 251 KB (77 KB gzip); CSS is about 28 KB (6.4 KB gzip).
 - The service worker precaches the generated bundle and is regenerated on every build.

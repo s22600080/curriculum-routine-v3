@@ -27,6 +27,8 @@
 | 계정 삭제·보존 정책 | 통과 (CI + Preview·Production E2E) | 일반 원장 DELETE는 트리거가 차단하고, 계정 삭제는 200 후 토큰 401·재로그인 401을 Preview와 Production에서 확인. CI의 PostgreSQL 테스트로 사용자·원장·토큰 제거 확인 |
 | 로그인 IP 제한 | 부분 통과 | Vercel 공식 요청 헤더 문서는 `X-Forwarded-For`가 플랫폼에서 덮어써지며 외부 입력값을 그대로 전달하지 않는다고 명시합니다. Vercel 외부에 배포할 때는 신뢰 프록시 설정이 필요합니다. |
 | 개인정보 처리방침 | 통과 (내용 확정) | `frontend/public/privacy.html`에 수집 항목, 보관 기간, 삭제 범위, 위탁·국외 처리, 문의, 만 14세 미만 가입 불가를 실제 동작에 맞춰 기재. Preview와 Production에서 `[확인 필요]` 없음 확인. 법률 검토는 별도. |
+| 이메일 인증·비밀번호 재설정 (로컬) | 통과 (로컬 PostgreSQL + 가짜 발송기) | `backend/tests/test_email_flow.py` 20건, `test_mailer.py` 4건, 프런트 테스트 8건. 만료·재사용·주소 변경 후 링크 무효·주소 선점 방지·한도·계정 삭제 시 정리 확인 |
+| 이메일 인증·비밀번호 재설정 (배포) | 미검증 | Vercel 환경 변수에 `RESEND_API_KEY`·`MAIL_FROM`·`APP_BASE_URL` 설정, 발신 도메인 검증, 실제 수신함 도착 확인이 남음. Preview에서 확인한 뒤 Production 적용 |
 | 실제 사용자 파일럿 | 미검증 | 참여자·시나리오·동의·피드백 기록 없음 |
 
 ## 확인한 성능·접근성 기초값
