@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Changed
+- Mobile layout: touch targets are at least 44px on touch devices (visible size unchanged on desktop), inputs use 16px text so iOS no longer zooms on focus, small 9–11px labels are 11–12px below the `lg` breakpoint, dialogs open as bottom sheets on phones, and the footer links are a separate tappable row. The page respects notch/home-bar safe areas (`viewport-fit=cover`).
+- Added PNG app icons (192, 512, maskable, apple-touch-icon) so Android/iOS home-screen installs get a proper icon.
 - The frontend is now built with Vite (React 18, Tailwind CSS 4, lucide-react). The browser no longer downloads Babel, Tailwind, or React from a CDN, and JSX is no longer compiled at runtime. First-party JS is about 251 KB (77 KB gzip); CSS is about 28 KB (6.4 KB gzip).
 - The service worker precaches the generated bundle and is regenerated on every build.
 - The privacy policy now describes actual retention (login failures up to 60 minutes), deletion scope, hosting/processing, contact, and the under-14 policy.
