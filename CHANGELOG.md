@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Push reminders: a device can opt in from the new notifications dialog and gets a Web Push message 10 minutes before a planned study slot starts. Each slot (at a given start time) is announced once. Needs `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `CRON_SECRET`, and a scheduler (`.github/workflows/push-reminders.yml` or Vercel Cron). Not yet verified on real devices or the deployed service.
+- `push_subscriptions` and `push_sent` tables (additive schema change; rollback statements are in `backend/schema.sql`).
+- `scripts/generate_vapid_keys.py` and `docs/PUSH_NOTIFICATIONS.md`.
+- Tests: 37 PostgreSQL-backed push tests (including the real VAPID signing and payload encryption path) and 12 frontend tests (settings dialog and service-worker handlers).
+
+### Security
+- Subscription endpoints are restricted to HTTPS URLs on known push services so the server cannot be pointed at internal addresses.
+
 ### Changed
 - The frontend is now built with Vite (React 18, Tailwind CSS 4, lucide-react). The browser no longer downloads Babel, Tailwind, or React from a CDN, and JSX is no longer compiled at runtime. First-party JS is about 251 KB (77 KB gzip); CSS is about 28 KB (6.4 KB gzip).
 - The service worker precaches the generated bundle and is regenerated on every build.

@@ -47,3 +47,30 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
 ALTER TABLE idempotency_keys ADD COLUMN IF NOT EXISTS request_hash text;
 
 ALTER TABLE auth_tokens ADD COLUMN IF NOT EXISTS device_label text;
+
+-- 푸시 알림 (추가 전용 변경)
+-- 롤백: DROP TABLE push_sent; DROP TABLE push_subscriptions;
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+    sub_id          bigserial PRIMARY KEY,
+    user_id         uuid NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+    endpoint        text NOT NULL UNIQUE,
+    p256dh          text NOT NULL,
+    auth            text NOT NULL,
+    device_label    text,
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    last_success_at timestamptz,
+    failure_count   int NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS push_subscriptions_user_idx ON push_subscriptions (user_id);
+
+-- 같은 일정(같은 시작 시각)에 알림을 한 번만 보내기 위한 기록. 일정이 옮겨지면 새 시작 시각으로 다시 알린다.
+CREATE TABLE IF NOT EXISTS push_sent (
+    slot_id  uuid NOT NULL,
+    start_at timestamptz NOT NULL,
+    user_id  uuid NOT NULL,
+    sent_at  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (slot_id, start_at)
+);
+
+CREATE INDEX IF NOT EXISTS push_sent_time_idx ON push_sent (sent_at);

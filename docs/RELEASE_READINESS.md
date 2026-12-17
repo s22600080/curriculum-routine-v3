@@ -27,6 +27,8 @@
 | 계정 삭제·보존 정책 | 통과 (CI + Preview·Production E2E) | 일반 원장 DELETE는 트리거가 차단하고, 계정 삭제는 200 후 토큰 401·재로그인 401을 Preview와 Production에서 확인. CI의 PostgreSQL 테스트로 사용자·원장·토큰 제거 확인 |
 | 로그인 IP 제한 | 부분 통과 | Vercel 공식 요청 헤더 문서는 `X-Forwarded-For`가 플랫폼에서 덮어써지며 외부 입력값을 그대로 전달하지 않는다고 명시합니다. Vercel 외부에 배포할 때는 신뢰 프록시 설정이 필요합니다. |
 | 개인정보 처리방침 | 통과 (내용 확정) | `frontend/public/privacy.html`에 수집 항목, 보관 기간, 삭제 범위, 위탁·국외 처리, 문의, 만 14세 미만 가입 불가를 실제 동작에 맞춰 기재. Preview와 Production에서 `[확인 필요]` 없음 확인. 법률 검토는 별도. |
+| 푸시 알림 (로컬) | 통과 (로컬 PostgreSQL + 가짜 발송기) | `backend/tests/test_push.py` 37건(구독 검증·중복 방지·재시도·만료 정리·실제 VAPID 서명과 페이로드 암호화 경로), 프런트 테스트 12건(설정 창, 서비스 워커 처리) |
+| 푸시 알림 (배포·실기기) | 미검증 | VAPID 키·`CRON_SECRET` 설정, 주기 실행기 가동, Android·iPhone 실기기 도착 확인이 남음. `docs/PUSH_NOTIFICATIONS.md`의 "배포 전 확인" |
 | 실제 사용자 파일럿 | 미검증 | 참여자·시나리오·동의·피드백 기록 없음 |
 
 ## 확인한 성능·접근성 기초값

@@ -1,7 +1,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { App } from "../src/main.jsx";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App, PushSettings } from "../src/main.jsx";
+import { urlBase64ToUint8Array } from "../src/push.js";
 
 describe("로그인 화면", () => {
   beforeEach(() => {
@@ -32,5 +33,143 @@ describe("로그인 화면", () => {
     expect(screen.getByText("새 계정을 만들고 학습 계획을 시작하세요.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "가입하고 시작하기" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "이미 계정이 있나요? 로그인" })).toBeTruthy();
+  });
+});
+
+describe("푸시 알림 설정", () => {
+  const originalFetch = globalThis.fetch;
+  const PUBLIC_KEY = "BDlpQ7uXRfNAxTM88wv00nq5pny_nMly8G81HyLMADAmg7KZjeE3Y6Qno2c6Shy6p7iUBFtuD4wZNtxRUIUAfMQ";
+
+  function stubBrowser({ permission = "default", requestResult = "granted", existing = false } = {}) {
+    const subscription = {
+      endpoint: "https://fcm.googleapis.com/fcm/send/abc",
+      toJSON: () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/abc", keys: { p256dh: "p", auth: "a" } }),
+      unsubscribe: vi.fn(async () => {
+        current = null; // 실제 브라우저처럼 해지하면 구독이 사라진다
+        return true;
+      }),
+    };
+    let current = existing ? subscription : null;
+    const pushManager = {
+      getSubscription: vi.fn(async () => current),
+      subscribe: vi.fn(async () => {
+        current = subscription;
+        return subscription;
+      }),
+    };
+    const notification = { permission, requestPermission: vi.fn(async () => requestResult) };
+    Object.defineProperty(window, "Notification", { configurable: true, value: notification });
+    Object.defineProperty(window, "PushManager", { configurable: true, value: function PushManager() {} });
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { ready: Promise.resolve({ pushManager }) },
+    });
+    return { subscription, pushManager, notification };
+  }
+
+  function mockServer({ enabled = true, subscribeStatus = 201, subscribeMessage = "" } = {}) {
+    const calls = [];
+    globalThis.fetch = async (url, init = {}) => {
+      calls.push({ url, method: init.method || "GET", body: init.body ? JSON.parse(init.body) : null });
+      if (url === "/api/v1/push/config") return { ok: true, json: async () => ({ enabled, public_key: enabled ? PUBLIC_KEY : null }) };
+      if (url === "/api/v1/push/subscribe" && init.method === "POST") {
+        return { ok: subscribeStatus < 400, status: subscribeStatus, json: async () => (subscribeMessage ? { message: subscribeMessage } : {}) };
+      }
+      return { ok: true, json: async () => ({}) };
+    };
+    return calls;
+  }
+
+  afterEach(() => {
+    cleanup();
+    globalThis.fetch = originalFetch;
+    for (const key of ["Notification", "PushManager"]) delete window[key];
+    delete navigator.serviceWorker;
+  });
+
+  it("공개키를 PushManager가 받는 65바이트 배열로 바꾼다", () => {
+    const bytes = urlBase64ToUint8Array(PUBLIC_KEY);
+    expect(bytes).toBeInstanceOf(Uint8Array);
+    expect(bytes.length).toBe(65);
+    expect(bytes[0]).toBe(4); // 압축하지 않은 P-256 점
+  });
+
+  it("푸시를 지원하지 않는 브라우저에서는 이유를 알려 준다", async () => {
+    render(<PushSettings />);
+    expect(await screen.findByText(/지원하지 않아요/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /알림 켜기/ })).toBeNull();
+  });
+
+  it("서버에 푸시가 설정되지 않았으면 켜기 버튼을 숨긴다", async () => {
+    stubBrowser();
+    mockServer({ enabled: false });
+    render(<PushSettings />);
+    expect(await screen.findByText(/아직 푸시 알림이 설정되지 않았어요/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /알림 켜기/ })).toBeNull();
+  });
+
+  it("브라우저에서 알림을 차단했으면 안내만 보여 준다", async () => {
+    stubBrowser({ permission: "denied" });
+    mockServer();
+    render(<PushSettings />);
+    expect(await screen.findByText(/차단돼 있어요/)).toBeTruthy();
+  });
+
+  it("알림 켜기: 권한을 요청하고 구독해서 서버에 등록한다", async () => {
+    const { pushManager, notification } = stubBrowser();
+    const calls = mockServer();
+    const user = userEvent.setup();
+    render(<PushSettings />);
+
+    await user.click(await screen.findByRole("button", { name: "이 기기에서 알림 켜기" }));
+
+    expect(await screen.findByText("이 기기에서 알림이 켜져 있어요.")).toBeTruthy();
+    expect(notification.requestPermission).toHaveBeenCalledTimes(1);
+    const options = pushManager.subscribe.mock.calls[0][0];
+    expect(options.userVisibleOnly).toBe(true);
+    expect(options.applicationServerKey.length).toBe(65);
+    const register = calls.find((c) => c.url === "/api/v1/push/subscribe");
+    expect(register.method).toBe("POST");
+    expect(register.body).toEqual({ endpoint: "https://fcm.googleapis.com/fcm/send/abc", keys: { p256dh: "p", auth: "a" } });
+  });
+
+  it("권한을 거절하면 구독도 서버 등록도 하지 않는다", async () => {
+    const { pushManager } = stubBrowser({ requestResult: "denied" });
+    const calls = mockServer();
+    const user = userEvent.setup();
+    render(<PushSettings />);
+
+    await user.click(await screen.findByRole("button", { name: "이 기기에서 알림 켜기" }));
+
+    expect(await screen.findByText(/권한이 허용되지 않았어요/)).toBeTruthy();
+    expect(pushManager.subscribe).not.toHaveBeenCalled();
+    expect(calls.some((c) => c.url === "/api/v1/push/subscribe")).toBe(false);
+  });
+
+  it("서버 등록이 실패하면 방금 만든 브라우저 구독을 되돌리고 서버 메시지를 보여 준다", async () => {
+    const { subscription } = stubBrowser();
+    mockServer({ subscribeStatus: 409, subscribeMessage: "알림을 받는 기기는 5대까지예요." });
+    const user = userEvent.setup();
+    render(<PushSettings />);
+
+    await user.click(await screen.findByRole("button", { name: "이 기기에서 알림 켜기" }));
+
+    expect(await screen.findByText("알림을 받는 기기는 5대까지예요.")).toBeTruthy();
+    expect(subscription.unsubscribe).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "이 기기에서 알림 켜기" })).toBeTruthy();
+  });
+
+  it("알림 끄기: 서버에서 구독을 지우고 브라우저 구독도 해지한다", async () => {
+    const { subscription } = stubBrowser({ existing: true });
+    const calls = mockServer();
+    const user = userEvent.setup();
+    render(<PushSettings />);
+
+    await user.click(await screen.findByRole("button", { name: "이 기기에서 알림 끄기" }));
+
+    await screen.findByText("이 기기의 알림을 껐어요.");
+    const removal = calls.find((c) => c.method === "DELETE");
+    expect(removal.body).toEqual({ endpoint: "https://fcm.googleapis.com/fcm/send/abc" });
+    expect(subscription.unsubscribe).toHaveBeenCalledTimes(1);
   });
 });
