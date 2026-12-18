@@ -169,3 +169,18 @@ def test_account_delete_removes_ledger_only_in_confirmed_delete_flow(client):
             "SELECT 1 FROM auth_tokens WHERE token_hash = %s",
             (api.token_hash(token),),
         ).fetchone() is None
+
+
+def test_concurrent_first_saves_never_500(client):
+    """같은 계정의 첫 저장이 동시에 들어와도 하나만 저장되고 나머지는 409여야 한다(중복 키 500 금지)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(i):
+        return put(client, base_doc(1, save=50 + i), key="race-%d" % i).status_code
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        codes = list(pool.map(one, range(8)))
+    assert 500 not in codes, codes
+    assert codes.count(200) == 1, codes
+    assert set(codes) <= {200, 409}, codes
+    assert client.get("/api/v1/state").json()["revision"] == 1
