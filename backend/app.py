@@ -21,7 +21,9 @@ from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
 from psycopg.types.json import Json
 
+import mailer
 import push
+import coach
 import relational as R
 from pydantic import BaseModel, Field
 
@@ -39,6 +41,13 @@ LOGIN_WINDOW_MINUTES = 15
 REGISTER_LIMIT = 5                # max accounts one IP can create within REGISTER_WINDOW_MINUTES
 REGISTER_WINDOW_MINUTES = 60
 REGISTER_KEY = "[register]"      # marker stored in login_attempts.username (never matches a real username)
+MAIL_KEY = "[mail]"              # 메일 발송 요청 횟수를 IP 단위로 세는 표식
+MAIL_IP_LIMIT = 10               # 한 IP가 MAIL_WINDOW_MINUTES 안에 보낼 수 있는 메일 요청 수
+MAIL_USER_LIMIT = 3              # 계정(또는 주소) 하나가 MAIL_WINDOW_MINUTES 안에 받을 수 있는 메일 수
+MAIL_WINDOW_MINUTES = 60
+VERIFY_TOKEN_HOURS = 24
+RESET_TOKEN_MINUTES = 30
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 STATUS_KEYS = {"PLANNED", "DONE", "PARTIAL", "MISSED", "CANCELLED"}
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 USERNAME_RE = re.compile(r"^[a-z0-9_]{2,20}$")
@@ -50,6 +59,7 @@ ERROR_CODES = {
     413: "PAYLOAD_TOO_LARGE",
     422: "VALIDATION_FAILED",
     429: "RATE_LIMITED",
+    503: "UNAVAILABLE",
 }
 
 app = FastAPI(title="Curriculum Routine API", version="3.1.0")
@@ -240,6 +250,10 @@ class Credentials(BaseModel):
     password: str = Field(..., min_length=8, max_length=200)
 
 
+class RegisterBody(Credentials):
+    email: Optional[str] = Field(None, max_length=254)
+
+
 class PasswordConfirm(BaseModel):
     password: str = Field(..., min_length=1, max_length=200)
 
@@ -251,10 +265,11 @@ class StateWrite(BaseModel):
 
 # ───────── 인증 API ─────────
 @app.post("/api/v1/auth/register", status_code=201)
-def register(body: Credentials, request: Request):
+def register(body: RegisterBody, request: Request):
     username = body.username.strip().lower()
     if not USERNAME_RE.match(username):
         raise HTTPException(status_code=422, detail="아이디는 영문 소문자·숫자·_ 2~20자로 입력해 주세요.")
+    email = normalize_email(body.email) if body.email and body.email.strip() else None
     with connect() as conn:
         with conn.transaction():
             ip = client_ip(request)
@@ -270,7 +285,13 @@ def register(body: Credentials, request: Request):
             R.ensure_user(conn, row["user_id"], username)
             conn.execute("INSERT INTO login_attempts (username, ip) VALUES (%s, %s)", (REGISTER_KEY, ip))
             token = issue_token(conn, row["user_id"], device_label(request))
-    return {"token": token, "username": username}
+            if email:
+                conn.execute("UPDATE users SET email = %s WHERE user_id = %s", (email, row["user_id"]))
+    result = {"token": token, "username": username}
+    if email:
+        # 메일이 안 가도 가입은 성공이다. 설정 화면에서 다시 보낼 수 있다.
+        result["verification_sent"] = send_token_mail(row["user_id"], email, "verify") == "sent"
+    return result
 
 
 @app.post("/api/v1/auth/login")
@@ -367,6 +388,203 @@ def change_password(body: PasswordChange, authorization: Optional[str] = Header(
                 raise HTTPException(status_code=401, detail="현재 비밀번호가 맞지 않아요.")
             conn.execute("UPDATE users SET password_hash = %s WHERE user_id = %s", (hash_password(body.new_password), user_id))
             conn.execute("DELETE FROM auth_tokens WHERE user_id = %s AND token_hash <> %s", (user_id, current))
+    return {"changed": True}
+
+
+
+# ───────── 이메일 인증 · 비밀번호 재설정 ─────────
+class EmailSet(BaseModel):
+    email: str = Field(..., min_length=3, max_length=254)
+    password: str = Field(..., min_length=1, max_length=200)
+
+
+class TokenBody(BaseModel):
+    token: str = Field(..., min_length=10, max_length=200)
+
+
+class ResetRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=254)
+
+
+class ResetConfirm(BaseModel):
+    token: str = Field(..., min_length=10, max_length=200)
+    new_password: str = Field(..., min_length=8, max_length=200)
+
+
+def normalize_email(value: str) -> str:
+    email = value.strip().lower()
+    if len(email) > 254 or not EMAIL_RE.match(email):
+        raise HTTPException(status_code=422, detail="이메일 주소 형식을 확인해 주세요.")
+    return email
+
+
+def _mail_ip_limited(conn, ip: str) -> bool:
+    """이 IP의 메일 요청을 한 건 기록하고, 한도를 넘었는지 알려 준다."""
+    recent = conn.execute(
+        "SELECT count(*) AS n FROM login_attempts WHERE username = %s AND ip = %s "
+        "AND failed_at > now() - make_interval(mins => %s)",
+        (MAIL_KEY, ip, MAIL_WINDOW_MINUTES),
+    ).fetchone()["n"]
+    if recent >= MAIL_IP_LIMIT:
+        return True
+    conn.execute("INSERT INTO login_attempts (username, ip) VALUES (%s, %s)", (MAIL_KEY, ip))
+    return False
+
+
+def send_token_mail(user_id, email: str, purpose: str) -> str:
+    """토큰을 만들어 저장하고 메일을 보낸다. 'sent' | 'limited'(계정별 한도) | 'failed'(발송 실패). 예외는 밖으로 내지 않는다."""
+    token = secrets.token_urlsafe(32)
+    ttl = timedelta(hours=VERIFY_TOKEN_HOURS) if purpose == "verify" else timedelta(minutes=RESET_TOKEN_MINUTES)
+    with connect() as conn:
+        with conn.transaction():
+            recent = conn.execute(
+                "SELECT count(*) AS n FROM email_tokens WHERE user_id = %s AND purpose = %s "
+                "AND created_at > now() - make_interval(mins => %s)",
+                (user_id, purpose, MAIL_WINDOW_MINUTES),
+            ).fetchone()["n"]
+            if recent >= MAIL_USER_LIMIT:
+                return "limited"
+            # 같은 용도의 이전 링크는 새 링크가 나가면 쓸 수 없게 한다.
+            conn.execute(
+                "UPDATE email_tokens SET used_at = now() WHERE user_id = %s AND purpose = %s AND used_at IS NULL",
+                (user_id, purpose),
+            )
+            conn.execute(
+                "INSERT INTO email_tokens (token_hash, user_id, purpose, email, expires_at) VALUES (%s, %s, %s, %s, %s)",
+                (token_hash(token), user_id, purpose, email, datetime.now(timezone.utc) + ttl),
+            )
+    # 링크는 #fragment에 넣는다. 서버 로그와 Referer로 토큰이 새지 않게 하기 위해서다.
+    link = f"{mailer.base_url()}/#{'verify' if purpose == 'verify' else 'reset'}={token}"
+    subject, text, html = mailer.verification_message(link) if purpose == "verify" else mailer.reset_message(link)
+    try:
+        mailer.send_email(email, subject, text, html)
+    except mailer.MailError as exc:
+        logger.warning("%s mail not sent: %s", purpose, exc)
+        return "failed"
+    return "sent"
+
+
+@app.get("/api/v1/auth/email")
+def get_email(user_id=Depends(current_user_id)):
+    with connect() as conn:
+        row = conn.execute("SELECT email, email_verified_at FROM users WHERE user_id = %s", (user_id,)).fetchone()
+    return {"email": row["email"], "verified": bool(row["email_verified_at"]), "mail_configured": mailer.is_configured()}
+
+
+@app.put("/api/v1/auth/email")
+def set_email(body: EmailSet, request: Request, user_id=Depends(current_user_id)):
+    email = normalize_email(body.email)
+    with connect() as conn:
+        with conn.transaction():
+            user = conn.execute("SELECT password_hash FROM users WHERE user_id = %s", (user_id,)).fetchone()
+            if not user or not verify_password(body.password, user["password_hash"]):
+                raise HTTPException(status_code=401, detail="비밀번호가 맞지 않아요.")
+            if _mail_ip_limited(conn, client_ip(request)):
+                raise HTTPException(status_code=429, detail="메일 요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.")
+            # 주소가 바뀌면 이전 주소로 나간 인증·재설정 링크는 모두 무효가 된다.
+            conn.execute("UPDATE email_tokens SET used_at = now() WHERE user_id = %s AND used_at IS NULL", (user_id,))
+            conn.execute("UPDATE users SET email = %s, email_verified_at = NULL WHERE user_id = %s", (email, user_id))
+    sent = send_token_mail(user_id, email, "verify") == "sent"
+    return {"email": email, "verified": False, "sent": sent}
+
+
+@app.delete("/api/v1/auth/email")
+def remove_email(body: PasswordConfirm, user_id=Depends(current_user_id)):
+    with connect() as conn:
+        with conn.transaction():
+            user = conn.execute("SELECT password_hash FROM users WHERE user_id = %s", (user_id,)).fetchone()
+            if not user or not verify_password(body.password, user["password_hash"]):
+                raise HTTPException(status_code=401, detail="비밀번호가 맞지 않아요.")
+            conn.execute("DELETE FROM email_tokens WHERE user_id = %s", (user_id,))
+            conn.execute("UPDATE users SET email = NULL, email_verified_at = NULL WHERE user_id = %s", (user_id,))
+    return {"removed": True}
+
+
+@app.post("/api/v1/auth/email/resend")
+def resend_verification(request: Request, user_id=Depends(current_user_id)):
+    with connect() as conn:
+        with conn.transaction():
+            user = conn.execute("SELECT email, email_verified_at FROM users WHERE user_id = %s", (user_id,)).fetchone()
+            if not user["email"]:
+                raise HTTPException(status_code=404, detail="등록된 이메일이 없어요.")
+            if user["email_verified_at"]:
+                raise HTTPException(status_code=409, detail="이미 인증된 이메일이에요.")
+            if _mail_ip_limited(conn, client_ip(request)):
+                raise HTTPException(status_code=429, detail="메일 요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.")
+    status = send_token_mail(user_id, user["email"], "verify")
+    if status == "limited":
+        raise HTTPException(status_code=429, detail="인증 메일을 너무 자주 요청했어요. 잠시 뒤 다시 시도해 주세요.")
+    if status == "failed":
+        raise HTTPException(status_code=503, detail="인증 메일을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.")
+    return {"sent": True}
+
+
+def _consume_token(conn, token: str, purpose: str):
+    """유효한 토큰을 한 번만 쓰도록 표시하고 행을 돌려준다. 없거나 만료·사용됐으면 None."""
+    return conn.execute(
+        "UPDATE email_tokens SET used_at = now() WHERE token_hash = %s AND purpose = %s "
+        "AND used_at IS NULL AND expires_at > now() RETURNING user_id, email",
+        (token_hash(token), purpose),
+    ).fetchone()
+
+
+@app.post("/api/v1/auth/email/verify")
+def verify_email(body: TokenBody):
+    with connect() as conn:
+        with conn.transaction():
+            row = _consume_token(conn, body.token, "verify")
+            if not row:
+                raise HTTPException(status_code=400, detail="링크가 만료됐거나 이미 사용됐어요. 설정에서 인증 메일을 다시 받아 주세요.")
+            user = conn.execute("SELECT email FROM users WHERE user_id = %s", (row["user_id"],)).fetchone()
+            if not user or user["email"] != row["email"]:
+                raise HTTPException(status_code=400, detail="링크가 만료됐거나 이미 사용됐어요. 설정에서 인증 메일을 다시 받아 주세요.")
+            taken = conn.execute(
+                "SELECT 1 FROM users WHERE lower(email) = %s AND email_verified_at IS NOT NULL AND user_id <> %s",
+                (row["email"], row["user_id"]),
+            ).fetchone()
+            if taken:
+                raise HTTPException(status_code=409, detail="이미 다른 계정에서 인증된 이메일이에요.")
+            conn.execute("UPDATE users SET email_verified_at = now() WHERE user_id = %s", (row["user_id"],))
+    return {"verified": True}
+
+
+RESET_ACCEPTED = {"accepted": True, "message": "인증된 이메일로 가입한 계정이라면 재설정 메일을 보냈어요. 메일함을 확인해 주세요."}
+
+
+@app.post("/api/v1/auth/password-reset/request")
+def request_password_reset(body: ResetRequest, request: Request):
+    """가입 여부가 드러나지 않도록 주소가 있든 없든 같은 응답을 준다."""
+    email = normalize_email(body.email)
+    with connect() as conn:
+        with conn.transaction():
+            if _mail_ip_limited(conn, client_ip(request)):
+                raise HTTPException(status_code=429, detail="요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.")
+            user = conn.execute(
+                "SELECT user_id FROM users WHERE lower(email) = %s AND email_verified_at IS NOT NULL", (email,)
+            ).fetchone()
+    if user:
+        send_token_mail(user["user_id"], email, "reset")
+    return RESET_ACCEPTED
+
+
+@app.post("/api/v1/auth/password-reset/confirm")
+def confirm_password_reset(body: ResetConfirm):
+    with connect() as conn:
+        with conn.transaction():
+            row = _consume_token(conn, body.token, "reset")
+            if not row:
+                raise HTTPException(status_code=400, detail="링크가 만료됐거나 이미 사용됐어요. 재설정 메일을 다시 요청해 주세요.")
+            user = conn.execute(
+                "SELECT email, email_verified_at FROM users WHERE user_id = %s", (row["user_id"],)
+            ).fetchone()
+            if not user or not user["email_verified_at"] or user["email"] != row["email"]:
+                raise HTTPException(status_code=400, detail="링크가 만료됐거나 이미 사용됐어요. 재설정 메일을 다시 요청해 주세요.")
+            conn.execute("UPDATE users SET password_hash = %s WHERE user_id = %s", (hash_password(body.new_password), row["user_id"]))
+            # 비밀번호를 잃어버린 상황이므로 모든 기기의 로그인과 남은 링크를 끊는다.
+            conn.execute("DELETE FROM auth_tokens WHERE user_id = %s", (row["user_id"],))
+            conn.execute("UPDATE email_tokens SET used_at = now() WHERE user_id = %s AND used_at IS NULL", (row["user_id"],))
+            username = conn.execute("SELECT username FROM users WHERE user_id = %s", (row["user_id"],)).fetchone()["username"]
+            conn.execute("DELETE FROM login_attempts WHERE username = %s", (username,))
     return {"changed": True}
 
 
@@ -557,6 +775,7 @@ def put_state(
     return response
 
 app.include_router(push.build_router(connect, current_user_id, client_ip, device_label))
+app.include_router(coach.build_router(connect, current_user_id, ensure_migrated, R.load_document))
 
 
 @app.get("/health")

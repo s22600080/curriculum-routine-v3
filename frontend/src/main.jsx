@@ -202,12 +202,12 @@ import './styles.css';
       return Component;
     }
     function Button({children,primary=false,className='',icon:Icon,...props}) {
-      return <button type="button" className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-[13px] font-medium active:scale-[.98] ${primary?'bg-brand text-white hover:bg-[#5e43c1]':'border border-line bg-white hover:bg-paper text-ink'} ${className}`} {...props}>
+      return <button type="button" className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-[13px] font-medium pointer-coarse:min-h-11 active:scale-[.98] ${primary?'bg-brand text-white hover:bg-[#5e43c1]':'border border-line bg-white hover:bg-paper text-ink'} ${className}`} {...props}>
         {Icon&&<Icon className="h-4 w-4 shrink-0" aria-hidden="true"/>}{children}
       </button>;
     }
     function IconButton({icon:Icon,label,className='',...props}){
-      return <button type="button" aria-label={label} title={label} className={`p-2 rounded-lg text-muted hover:bg-paper hover:text-brand ${className}`} {...props}><Icon className="w-[18px] h-[18px]" aria-hidden="true"/></button>;
+      return <button type="button" aria-label={label} title={label} className={`p-2 rounded-lg text-muted hover:bg-paper hover:text-brand pointer-coarse:min-h-11 pointer-coarse:min-w-11 inline-flex items-center justify-center ${className}`} {...props}><Icon className="w-[18px] h-[18px]" aria-hidden="true"/></button>;
     }
     function Field({label,id,children,hint}){
       return <div className="space-y-1.5"><label htmlFor={id} className="block text-[13px] font-medium">{label}</label>{children}{hint&&<p className="text-xs text-muted leading-relaxed">{hint}</p>}</div>;
@@ -231,8 +231,8 @@ import './styles.css';
         window.addEventListener('keydown',handler);
         return ()=>{clearTimeout(timer);document.body.style.overflow=overflow;window.removeEventListener('keydown',handler);previous?.focus();};
       },[]);
-      return <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#211d36]/35 p-4" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
-        <section ref={ref} role="dialog" aria-modal="true" aria-labelledby="dialog-title" className={`modal-in w-full ${wide?'max-w-2xl':'max-w-md'} max-h-[90dvh] overflow-y-auto scrollbar rounded-2xl bg-white shadow-xl`}>
+      return <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#211d36]/35 sm:p-4" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
+        <section ref={ref} role="dialog" aria-modal="true" aria-labelledby="dialog-title" className={`modal-in w-full ${wide?'max-w-2xl':'max-w-md'} max-h-[92dvh] sm:max-h-[90dvh] overflow-y-auto overscroll-contain scrollbar rounded-t-2xl sm:rounded-2xl bg-white shadow-xl pb-[env(safe-area-inset-bottom)]`}>
           <div className="flex items-start justify-between gap-4 border-b border-line p-5">
             <div><h2 id="dialog-title" className="text-lg font-semibold">{title}</h2>{description&&<p className="mt-1 text-xs leading-relaxed text-muted">{description}</p>}</div>
             <IconButton icon={X} label="닫기" onClick={onClose}/>
@@ -242,34 +242,60 @@ import './styles.css';
       </div>;
     }
 
-    function AuthScreen({onAuthed,note}){
-      const [mode,setMode]=useState('login');
+    function AuthScreen({onAuthed,note,resetToken,onResetDone}){
+      const [mode,setMode]=useState(resetToken?'reset':'login');
       const [username,setUsername]=useState('');
       const [password,setPassword]=useState('');
+      const [email,setEmail]=useState('');
       const [error,setError]=useState('');
+      const [info,setInfo]=useState('');
       const [busy,setBusy]=useState(false);
+      const post=(url,payload)=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      const messageOf=body=>typeof body.message==='string'?body.message:'요청을 처리하지 못했어요.';
+      function go(next){setMode(next);setError('');setInfo('');}
       async function submit(e){
-        e.preventDefault();setError('');setBusy(true);
+        e.preventDefault();setError('');setInfo('');setBusy(true);
         try{
-          const r=await fetch(mode==='login'?'/api/v1/auth/login':'/api/v1/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username.trim(),password})});
+          if(mode==='forgot'){
+            const r=await post('/api/v1/auth/password-reset/request',{email:email.trim()});
+            const body=await r.json().catch(()=>({}));
+            if(!r.ok){setError(messageOf(body));return;}
+            setInfo(messageOf(body));return;
+          }
+          if(mode==='reset'){
+            const r=await post('/api/v1/auth/password-reset/confirm',{token:resetToken,new_password:password});
+            const body=await r.json().catch(()=>({}));
+            if(!r.ok){setError(messageOf(body));return;}
+            onResetDone&&onResetDone();return;
+          }
+          const payload={username:username.trim(),password};
+          if(mode==='register'&&email.trim())payload.email=email.trim();
+          const r=await post(mode==='login'?'/api/v1/auth/login':'/api/v1/auth/register',payload);
           const body=await r.json().catch(()=>({}));
-          if(!r.ok){setError(typeof body.message==='string'?body.message:'요청을 처리하지 못했어요.');return;}
+          if(!r.ok){setError(messageOf(body));return;}
           onAuthed(body.token,username.trim().toLowerCase());
         }catch(err){setError('서버에 연결하지 못했어요. 연결 상태를 확인해 주세요.');}
         finally{setBusy(false);}
       }
+      const intro={login:'로그인하면 어느 기기에서든 같은 학습 계획을 볼 수 있어요.',register:'새 계정을 만들고 학습 계획을 시작하세요.',forgot:'인증한 이메일 주소를 입력하면 재설정 링크를 보내 드려요.',reset:'새 비밀번호를 정해 주세요. 바꾸면 모든 기기에서 로그아웃돼요.'}[mode];
+      const submitLabel={login:'로그인',register:'가입하고 시작하기',forgot:'재설정 메일 보내기',reset:'새 비밀번호로 바꾸기'}[mode];
       return <div className="min-h-screen grid place-items-center bg-paper p-4">
         <form onSubmit={submit} className="w-full max-w-sm rounded-2xl bg-white border border-line shadow-panel p-6 space-y-4">
           <h1 className="text-xl font-semibold">커리큘럼 루틴</h1>
-          <p className="text-xs text-muted leading-5">{mode==='login'?'로그인하면 어느 기기에서든 같은 학습 계획을 볼 수 있어요.':'새 계정을 만들고 학습 계획을 시작하세요.'}</p>
-          {note&&<p role="status" className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs leading-5 text-amber-900">{note}</p>}
+          <p className="text-xs text-muted leading-5">{intro}</p>
+          {note&&mode==='login'&&<p role="status" className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs leading-5 text-amber-900">{note}</p>}
           {location.protocol==='file:'&&<p role="alert" className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs leading-5 text-amber-900">파일을 직접 열면 서버에 연결할 수 없어 로그인할 수 없어요. <a className="underline" href="https://curriculum-routine-v3.vercel.app/">배포 주소</a>에서 열어 주세요.</p>}
-          <label className="grid gap-1 text-xs text-muted">아이디 (영문 소문자·숫자·_, 2~20자)<input className="rounded-lg border border-line px-3 py-2 text-sm text-ink" value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username" required minLength={2} maxLength={20}/></label>
-          <label className="grid gap-1 text-xs text-muted">비밀번호 (8자 이상)<input type="password" className="rounded-lg border border-line px-3 py-2 text-sm text-ink" value={password} onChange={e=>setPassword(e.target.value)} autoComplete={mode==='login'?'current-password':'new-password'} required minLength={8}/></label>
+          {(mode==='login'||mode==='register')&&<label className="grid gap-1 text-xs text-muted">아이디 (영문 소문자·숫자·_, 2~20자)<input className="rounded-lg border border-line px-3 py-2 text-sm text-ink" value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username" required minLength={2} maxLength={20}/></label>}
+          {mode==='register'&&<label className="grid gap-1 text-xs text-muted">이메일 (선택, 계정 복구용)<input type="email" className="rounded-lg border border-line px-3 py-2 text-sm text-ink" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="email" maxLength={254}/></label>}
+          {mode==='forgot'&&<label className="grid gap-1 text-xs text-muted">인증한 이메일 주소<input type="email" className="rounded-lg border border-line px-3 py-2 text-sm text-ink" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="email" required maxLength={254}/></label>}
+          {mode!=='forgot'&&<label className="grid gap-1 text-xs text-muted">{mode==='reset'?'새 비밀번호 (8자 이상)':'비밀번호 (8자 이상)'}<input type="password" className="rounded-lg border border-line px-3 py-2 text-sm text-ink" value={password} onChange={e=>setPassword(e.target.value)} autoComplete={mode==='login'?'current-password':'new-password'} required minLength={8}/></label>}
           {error&&<p role="alert" className="text-xs text-red-700">{error}</p>}
-          <button type="submit" disabled={busy} className="w-full rounded-lg bg-brand text-white py-2 text-sm font-semibold">{mode==='login'?'로그인':'가입하고 시작하기'}</button>
-          <button type="button" className="w-full text-xs text-brand hover:underline" onClick={()=>{setMode(mode==='login'?'register':'login');setError('');}}>{mode==='login'?'계정이 없나요? 가입하기':'이미 계정이 있나요? 로그인'}</button>
-          <a href="/privacy.html" className="block text-center text-[11px] text-muted hover:underline">개인정보 처리방침</a>
+          {info&&<p role="status" className="text-xs leading-5 text-emerald-800">{info}</p>}
+          <button type="submit" disabled={busy} className="w-full rounded-lg bg-brand text-white py-2 text-sm font-semibold">{submitLabel}</button>
+          {mode==='login'&&<button type="button" className="w-full text-xs text-brand hover:underline" onClick={()=>go('forgot')}>비밀번호를 잊으셨나요?</button>}
+          {(mode==='login'||mode==='register')&&<button type="button" className="w-full text-xs text-brand hover:underline" onClick={()=>go(mode==='login'?'register':'login')}>{mode==='login'?'계정이 없나요? 가입하기':'이미 계정이 있나요? 로그인'}</button>}
+          {(mode==='forgot'||mode==='reset')&&<button type="button" className="w-full text-xs text-brand hover:underline" onClick={()=>{if(mode==='reset'&&onResetDone)onResetDone(true);go('login');}}>로그인으로 돌아가기</button>}
+          <a href="/privacy.html" className="block text-center text-xs lg:text-[11px] text-muted hover:underline">개인정보 처리방침</a>
         </form>
       </div>;
     }
@@ -279,10 +305,40 @@ import './styles.css';
       const [msg,setMsg]=useState('');
       const [cur,setCur]=useState('');
       const [next,setNext]=useState('');
+      const [mail,setMail]=useState(null);
+      const [mailInput,setMailInput]=useState('');
+      const [mailPassword,setMailPassword]=useState('');
+      const [mailMsg,setMailMsg]=useState('');
+      const jsonHeaders=()=>({'Content-Type':'application/json',...authHeaders()});
+      async function loadMail(){
+        try{const r=await fetch('/api/v1/auth/email',{headers:authHeaders()});if(r.ok){const b=await r.json();setMail(b);setMailInput(v=>v||b.email||'');}}catch(e){}
+      }
+      async function saveMail(e){
+        e.preventDefault();setMailMsg('');
+        const r=await fetch('/api/v1/auth/email',{method:'PUT',headers:jsonHeaders(),body:JSON.stringify({email:mailInput.trim(),password:mailPassword})});
+        const b=await r.json().catch(()=>({}));
+        if(!r.ok){setMailMsg(typeof b.message==='string'?b.message:'저장하지 못했어요.');return;}
+        setMailPassword('');
+        setMailMsg(b.sent?'확인 메일을 보냈어요. 메일의 링크를 열면 인증이 끝나요.':'이메일은 저장했지만 확인 메일을 보내지 못했어요. 잠시 뒤 다시 보내 주세요.');
+        loadMail();
+      }
+      async function resendMail(){
+        setMailMsg('');
+        const r=await fetch('/api/v1/auth/email/resend',{method:'POST',headers:authHeaders()});
+        const b=await r.json().catch(()=>({}));
+        setMailMsg(r.ok?'확인 메일을 다시 보냈어요.':(typeof b.message==='string'?b.message:'보내지 못했어요.'));
+      }
+      async function removeMail(){
+        setMailMsg('');
+        const r=await fetch('/api/v1/auth/email',{method:'DELETE',headers:jsonHeaders(),body:JSON.stringify({password:mailPassword})});
+        const b=await r.json().catch(()=>({}));
+        if(!r.ok){setMailMsg(typeof b.message==='string'?b.message:'삭제하지 못했어요. 비밀번호를 확인해 주세요.');return;}
+        setMailPassword('');setMailInput('');setMailMsg('이메일을 삭제했어요. 이제 비밀번호 재설정을 쓸 수 없어요.');loadMail();
+      }
       async function load(){
         try{const r=await fetch('/api/v1/auth/sessions',{headers:authHeaders()});if(r.ok){const b=await r.json();setSessions(b.sessions);}}catch(e){}
       }
-      useEffect(()=>{load();},[]);
+      useEffect(()=>{load();loadMail();},[]);
       async function revoke(id){
         const r=await fetch('/api/v1/auth/sessions/'+encodeURIComponent(id),{method:'DELETE',headers:authHeaders()});
         if(r.ok)load();else setMsg('로그아웃하지 못했어요.');
@@ -297,8 +353,20 @@ import './styles.css';
       return <div className="space-y-6">
         <section>
           <h3 className="text-xs font-semibold mb-2">로그인된 기기</h3>
-          {sessions===null?<p className="text-xs text-muted">불러오는 중…</p>:<ul className="divide-y divide-line">{sessions.map(s=><li key={s.id} className="py-2 flex justify-between items-center text-xs"><span>{s.device}{s.current?' (이 기기)':''}<span className="block text-[10px] text-muted">{new Date(s.created_at).toLocaleString('ko-KR')} 로그인</span></span>{!s.current&&<button type="button" className="text-red-700 hover:underline" onClick={()=>revoke(s.id)}>로그아웃</button>}</li>)}</ul>}
+          {sessions===null?<p className="text-xs text-muted">불러오는 중…</p>:<ul className="divide-y divide-line">{sessions.map(s=><li key={s.id} className="py-2 flex justify-between items-center text-xs"><span>{s.device}{s.current?' (이 기기)':''}<span className="block text-xs lg:text-[10px] text-muted">{new Date(s.created_at).toLocaleString('ko-KR')} 로그인</span></span>{!s.current&&<button type="button" className="text-red-700 hover:underline" onClick={()=>revoke(s.id)}>로그아웃</button>}</li>)}</ul>}
           <Button className="w-full mt-3" onClick={onLogoutAll}>모든 기기에서 로그아웃</Button>
+        </section>
+        <section>
+          <h3 className="text-xs font-semibold mb-2">이메일 · 계정 복구</h3>
+          {mail===null?<p className="text-xs text-muted">불러오는 중…</p>:<p className="text-xs text-muted leading-5">{mail.email?<>{mail.email} · <strong className={mail.verified?'text-emerald-800':'text-amber-800'}>{mail.verified?'인증됨':'인증 대기 중'}</strong></>:'등록된 이메일이 없어요. 인증한 이메일이 있어야 비밀번호를 잊었을 때 재설정할 수 있어요.'}</p>}
+          <form onSubmit={saveMail} className="space-y-2 mt-2">
+            <input type="email" aria-label="이메일 주소" value={mailInput} onChange={e=>setMailInput(e.target.value)} autoComplete="email" required maxLength={254} className="w-full border border-line rounded-lg px-3 py-2 text-sm text-ink"/>
+            <input type="password" aria-label="이메일 변경·삭제용 비밀번호 확인" value={mailPassword} onChange={e=>setMailPassword(e.target.value)} autoComplete="current-password" required className="w-full border border-line rounded-lg px-3 py-2 text-sm text-ink"/>
+            <Button primary type="submit" className="w-full">{mail&&mail.email?'이메일 바꾸고 확인 메일 받기':'이메일 등록하고 확인 메일 받기'}</Button>
+            {mail&&mail.email&&!mail.verified&&<Button type="button" className="w-full" onClick={resendMail}>확인 메일 다시 보내기</Button>}
+            {mail&&mail.email&&<Button type="button" className="w-full" onClick={removeMail}>이메일 삭제</Button>}
+            {mailMsg&&<p role="status" className="text-xs text-muted leading-5">{mailMsg}</p>}
+          </form>
         </section>
         <section>
           <h3 className="text-xs font-semibold mb-2">비밀번호 변경</h3>
@@ -365,7 +433,78 @@ import './styles.css';
         {state==='off'&&<Button primary className="w-full" disabled={busy} onClick={turnOn}>이 기기에서 알림 켜기</Button>}
         {state==='on'&&<><p className="text-xs text-emerald-800">이 기기에서 알림이 켜져 있어요.</p><Button className="w-full" disabled={busy} onClick={sendTest}>테스트 알림 보내기</Button><Button className="w-full" disabled={busy} onClick={turnOff}>이 기기에서 알림 끄기</Button></>}
         {msg&&<p role="status" className="text-xs leading-5 text-muted">{msg}</p>}
-        <p className="text-[11px] leading-5 text-muted">알림 내용은 암호화되어 브라우저 제조사의 푸시 서비스(Google, Apple, Mozilla, Microsoft)를 거쳐 전달돼요. 자세한 내용은 <a className="underline" href="/privacy.html">개인정보 처리방침</a>을 확인하세요.</p>
+        <p className="text-xs lg:text-[11px] leading-5 text-muted">알림 내용은 암호화되어 브라우저 제조사의 푸시 서비스(Google, Apple, Mozilla, Microsoft)를 거쳐 전달돼요. 자세한 내용은 <a className="underline" href="/privacy.html">개인정보 처리방침</a>을 확인하세요.</p>
+      </div>;
+    }
+
+    function AiCoach(){
+      const [status,setStatus]=useState(null);
+      const [titles,setTitles]=useState(false);
+      const [question,setQuestion]=useState('');
+      const [preview,setPreview]=useState(null);
+      const [advice,setAdvice]=useState('');
+      const [msg,setMsg]=useState('');
+      const [busy,setBusy]=useState(false);
+      const jsonHeaders=()=>({'Content-Type':'application/json',...authHeaders()});
+      const messageOf=(b,fallback)=>typeof b.message==='string'?b.message:fallback;
+      async function loadStatus(){
+        try{const r=await fetch('/api/v1/ai/status',{headers:authHeaders()});if(r.ok)setStatus(await r.json());else setMsg('상태를 확인하지 못했어요.');}
+        catch(e){setMsg('서버에 연결하지 못했어요.');}
+      }
+      useEffect(()=>{loadStatus();},[]);
+      async function call(fn){setBusy(true);setMsg('');try{await fn();}catch(e){setMsg('서버에 연결하지 못했어요.');}finally{setBusy(false);}}
+      const consent=()=>call(async()=>{
+        const r=await fetch('/api/v1/ai/consent',{method:'POST',headers:jsonHeaders(),body:JSON.stringify({version:status.consent_version})});
+        const b=await r.json().catch(()=>({}));
+        if(r.ok)loadStatus();else setMsg(messageOf(b,'동의를 저장하지 못했어요.'));
+      });
+      const withdraw=()=>call(async()=>{
+        const r=await fetch('/api/v1/ai/consent',{method:'DELETE',headers:authHeaders()});
+        if(r.ok){setPreview(null);setAdvice('');setMsg('동의를 철회했어요. 더 이상 코치에게 데이터를 보내지 않아요.');loadStatus();}
+        else setMsg('철회하지 못했어요. 다시 시도해 주세요.');
+      });
+      const showPreview=()=>call(async()=>{
+        setAdvice('');
+        const r=await fetch('/api/v1/ai/preview',{method:'POST',headers:jsonHeaders(),body:JSON.stringify({include_titles:titles})});
+        const b=await r.json().catch(()=>({}));
+        if(r.ok)setPreview(b);else{setPreview(null);setMsg(messageOf(b,'보낼 내용을 만들지 못했어요.'));}
+      });
+      const ask=()=>call(async()=>{
+        const r=await fetch('/api/v1/ai/coach',{method:'POST',headers:jsonHeaders(),body:JSON.stringify({include_titles:titles,summary_hash:preview.summary_hash,question:question.trim()})});
+        const b=await r.json().catch(()=>({}));
+        if(r.ok){setAdvice(b.advice);setStatus(v=>({...v,remaining_today:b.remaining_today}));}
+        else{setMsg(messageOf(b,'코치가 답하지 못했어요.'));if(r.status===409)setPreview(null);}
+        if(r.status===429)loadStatus();
+      });
+      if(!status)return <p role="status" className="text-xs text-muted">{msg||'불러오는 중…'}</p>;
+      if(!status.enabled)return <p role="status" className="text-xs leading-5 text-amber-900 rounded-lg bg-amber-50 border border-amber-200 p-3">이 서버에는 AI 코치가 아직 설정되지 않았어요.</p>;
+      if(!status.consented)return <div className="space-y-3">
+        <h3 className="text-xs font-semibold">AI 코치를 쓰기 전에 확인해 주세요</h3>
+        <ul className="list-disc pl-4 space-y-1.5 text-xs leading-5 text-muted">
+          <li>코치에게 물어볼 때만, 최근 14일 학습 기록 요약과 앞으로 7일 계획 분량이 Anthropic(미국)의 AI 서비스로 전송돼요. 자동으로 보내지 않아요.</li>
+          <li>기본은 과목·학습 이름 없이 분 단위 숫자만 보내요. 이름은 직접 켤 때만 포함돼요.</li>
+          <li>보내기 전에 전송할 내용을 그대로 확인할 수 있어요.</li>
+          <li>질문과 답변은 이 서비스에 저장하지 않아요. 이용 시각과 동의 기록만 남아요.</li>
+          <li>Anthropic이 요청을 처리하는 방식은 Anthropic의 정책을 따라요.</li>
+          <li>동의는 언제든 철회할 수 있어요.</li>
+        </ul>
+        <Button primary className="w-full" disabled={busy} onClick={consent}>동의하고 시작하기</Button>
+        {msg&&<p role="status" className="text-xs text-red-700">{msg}</p>}
+        <a className="flex items-center justify-center pointer-coarse:min-h-11 text-center text-xs lg:text-[11px] text-muted underline" href="/privacy.html">개인정보 처리방침</a>
+      </div>;
+      return <div className="space-y-3">
+        <p className="text-xs leading-5 text-muted">최근 학습 기록을 바탕으로 이번 주 조정 방법을 제안해 드려요. 오늘 남은 횟수: {status.remaining_today}회</p>
+        <label className="flex items-center gap-2 text-xs text-ink"><input type="checkbox" checked={titles} onChange={e=>{setTitles(e.target.checked);setPreview(null);setAdvice('');}}/>과목·학습 이름도 함께 보내기</label>
+        <label className="grid gap-1 text-xs text-muted">궁금한 점 (선택, 200자 이내)<textarea className="rounded-lg border border-line px-3 py-2 text-sm text-ink" rows={2} maxLength={200} value={question} onChange={e=>setQuestion(e.target.value)}/></label>
+        <Button className="w-full" disabled={busy} onClick={showPreview}>보낼 내용 미리보기</Button>
+        {preview&&<div className="space-y-2">
+          <p className="text-xs font-semibold">아래 내용이 전송돼요{question.trim()?' (궁금한 점 포함)':''}</p>
+          <pre aria-label="전송할 내용" className="max-h-48 overflow-auto rounded-lg bg-paper border border-line p-3 text-xs lg:text-[11px] leading-4 text-ink">{JSON.stringify(preview.summary,null,2)}</pre>
+          <Button primary className="w-full" disabled={busy||status.remaining_today<1} onClick={ask}>이 내용으로 코치에게 물어보기</Button>
+        </div>}
+        {advice&&<div className="rounded-lg border border-line bg-white p-3 space-y-2"><p aria-label="코치의 조언" className="whitespace-pre-wrap text-sm leading-6 text-ink">{advice}</p><p className="text-xs lg:text-[11px] text-muted">AI가 만든 조언이에요. 참고용으로만 쓰고, 판단은 직접 해 주세요.</p></div>}
+        {msg&&<p role="status" className="text-xs leading-5 text-muted">{msg}</p>}
+        <button type="button" className="text-xs lg:text-[11px] text-muted underline pointer-coarse:min-h-11" disabled={busy} onClick={withdraw}>동의 철회</button>
       </div>;
     }
 
@@ -419,6 +558,7 @@ import './styles.css';
       const [token,setToken]=useState(()=>localStorage.getItem(TOKEN));
       const [sync,setSync]=useState('idle');
       const [authNote,setAuthNote]=useState('');
+      const [resetToken,setResetToken]=useState(null);
       const serverRev=useRef(null),syncBusy=useRef(false),latest=useRef(data),conflictRev=useRef(null);
       latest.current=data;
       const fileRef=useRef(null);
@@ -436,6 +576,28 @@ import './styles.css';
       function baseGet(){const v=localStorage.getItem(BASE_KEY);return v===null?null:Number(v);}
       function baseSet(v){try{localStorage.setItem(BASE_KEY,String(v));}catch(e){}}
       function backupSet(d){try{localStorage.setItem(CONFLICT_KEY,JSON.stringify(d));}catch(e){}}
+      useEffect(()=>{
+        // 메일 링크는 #verify=토큰 / #reset=토큰 형태다. 토큰이 주소창에 남지 않도록 읽자마자 지운다.
+        const m=/^#(verify|reset)=([A-Za-z0-9_-]{10,200})$/.exec(location.hash);
+        if(!m)return;
+        history.replaceState(null,'',location.pathname+location.search);
+        if(m[1]==='reset'){setResetToken(m[2]);return;}
+        (async()=>{
+          let message='이메일 인증에 실패했어요. 설정에서 인증 메일을 다시 받아 주세요.';
+          try{
+            const r=await fetch('/api/v1/auth/email/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:m[2]})});
+            const b=await r.json().catch(()=>({}));
+            message=r.ok?'이메일 인증이 끝났어요.':(typeof b.message==='string'?b.message:message);
+          }catch(e){message='서버에 연결하지 못했어요. 링크를 다시 열어 주세요.';}
+          if(localStorage.getItem(TOKEN))setToast(message);else setAuthNote(message);
+        })();
+      },[]);
+      function resetDone(cancelled){
+        setResetToken(null);
+        if(cancelled)return;
+        localStorage.removeItem(TOKEN);setToken(null);
+        setAuthNote('비밀번호를 바꿨어요. 새 비밀번호로 로그인해 주세요.');
+      }
       function sessionEnded(){
         let note='로그인이 만료됐어요. 다시 로그인해 주세요.';
         if(hasUnsynced()){
@@ -653,32 +815,32 @@ import './styles.css';
       const Sidebar=useStable(()=> <aside className="flex h-full flex-col bg-white border-r border-line px-4 py-6">
         <a href="#" onClick={e=>{e.preventDefault();goTo('cal');}} className="flex items-center gap-2.5 px-2">
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand text-white"><Layers className="h-5 w-5" aria-hidden="true"/></span>
-          <span className="text-[17px] font-semibold tracking-tight">커리큘럼 루틴<span className="block text-[10px] font-normal text-muted mt-0.5">나만의 꾸준한 학습 리듬</span></span>
+          <span className="text-[17px] font-semibold tracking-tight">커리큘럼 루틴<span className="block text-xs lg:text-[10px] font-normal text-muted mt-0.5">나만의 꾸준한 학습 리듬</span></span>
         </a>
-        <div className="mt-9 px-3 text-[11px] font-medium tracking-wide text-muted">나의 학습 공간</div>
+        <div className="mt-9 px-3 text-xs lg:text-[11px] font-medium tracking-wide text-muted">나의 학습 공간</div>
         <nav aria-label="주 메뉴" className="mt-3 space-y-1">
           {NAV.map(({id,label,icon:Icon})=><button key={id} type="button" onClick={()=>goTo(id)} aria-current={view===id?'page':undefined} className={`flex items-center gap-3 rounded-lg w-full px-3 py-3 text-[13px] ${view===id?'bg-[#f0ebfb] text-brand font-semibold':'text-muted hover:bg-paper'}`}>
             <Icon className="w-[18px] h-[18px]" aria-hidden="true"/>{label}
             {view===id&&<span className="ml-auto h-1.5 w-1.5 rounded-full bg-brand"/>}
           </button>)}
         </nav>
-        <div className="mt-8 flex items-center justify-between px-3"><h2 className="text-[11px] font-medium text-muted">내 커리큘럼</h2><IconButton icon={Plus} label="커리큘럼 추가" className="!p-1" onClick={()=>setModal({type:'curriculum'})}/></div>
+        <div className="mt-8 flex items-center justify-between px-3"><h2 className="text-xs lg:text-[11px] font-medium text-muted">내 커리큘럼</h2><IconButton icon={Plus} label="커리큘럼 추가" className="!p-1" onClick={()=>setModal({type:'curriculum'})}/></div>
         <div className="mt-2 space-y-1">
-          {data.curricula.filter(c=>!c.archived).map(c=><button key={c.id} type="button" onClick={()=>{setCourseFilter(c.id);goTo('cal');}} className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs hover:bg-paper ${courseFilter===c.id?'bg-paper font-medium':''}`}>
+          {data.curricula.filter(c=>!c.archived).map(c=><button key={c.id} type="button" onClick={()=>{setCourseFilter(c.id);goTo('cal');}} className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs hover:bg-paper pointer-coarse:min-h-11 ${courseFilter===c.id?'bg-paper font-medium':''}`}>
             <span className="h-2 w-2 rounded-[3px] shrink-0" style={{background:c.color}}/><span className="truncate">{c.name}</span>
           </button>)}
-          {courseFilter!=='all'&&<button type="button" className="px-3 py-2 text-xs text-brand hover:underline" onClick={()=>setCourseFilter('all')}>전체 커리큘럼 보기</button>}
+          {courseFilter!=='all'&&<button type="button" className="px-3 py-2 text-xs text-brand hover:underline pointer-coarse:min-h-11" onClick={()=>setCourseFilter('all')}>전체 커리큘럼 보기</button>}
         </div>
         <div className="mt-8 rounded-xl bg-[#f7f5fc] p-4">
           <div className="flex items-center gap-2 text-xs font-semibold text-[#5e4696]"><Heart className="w-4 h-4" aria-hidden="true"/>완벽함보다 꾸준함</div>
-          <p className="mt-2 text-[11px] leading-5 text-muted">쉬어 가는 날도 계획의 일부예요.<br/>오늘의 에너지에 맞춰 시작하세요.</p>
-          <button type="button" onClick={()=>setModal({type:'mode'})} className="mt-3 flex items-center gap-1 text-xs font-medium text-brand hover:underline">학습 모드 살펴보기<ArrowRight className="h-3 w-3" aria-hidden="true"/></button>
+          <p className="mt-2 text-xs lg:text-[11px] leading-5 text-muted">쉬어 가는 날도 계획의 일부예요.<br/>오늘의 에너지에 맞춰 시작하세요.</p>
+          <button type="button" onClick={()=>setModal({type:'mode'})} className="mt-3 flex items-center gap-1 text-xs font-medium text-brand hover:underline pointer-coarse:min-h-11">학습 모드 살펴보기<ArrowRight className="h-3 w-3" aria-hidden="true"/></button>
         </div>
         <div className="mt-auto pt-9">
-          <button type="button" onClick={()=>setModal({type:'policies'})} className="flex items-center gap-2 px-3 py-2 text-xs text-muted hover:text-brand"><Info className="w-4 h-4" aria-hidden="true"/>이용 안내 및 확정 정책</button>
+          <button type="button" onClick={()=>setModal({type:'policies'})} className="flex items-center gap-2 px-3 py-2 text-xs text-muted hover:text-brand pointer-coarse:min-h-11"><Info className="w-4 h-4" aria-hidden="true"/>이용 안내 및 확정 정책</button>
           <div className="mt-4 border-t border-line px-2 pt-4 flex items-center gap-2.5">
             <span className="grid place-items-center w-9 h-9 rounded-full bg-[#eeedf5] text-xs font-semibold">나</span>
-            <div className="min-w-0"><div className="text-xs font-medium">나의 학습 공간</div><div className="mt-1 flex items-center gap-1 text-[10px] text-muted"><span className={`w-1.5 h-1.5 rounded-full ${sync==='saved'?'bg-[#52866a]':'bg-[#c08740]'}`}/>{syncLabel||'서버 연결 확인 중'}</div></div>
+            <div className="min-w-0"><div className="text-xs font-medium">나의 학습 공간</div><div className="mt-1 flex items-center gap-1 text-xs lg:text-[10px] text-muted"><span className={`w-1.5 h-1.5 rounded-full ${sync==='saved'?'bg-[#52866a]':'bg-[#c08740]'}`}/>{syncLabel||'서버 연결 확인 중'}</div></div>
           </div>
         </div>
       </aside>);
@@ -689,7 +851,7 @@ import './styles.css';
         const to=Math.min(1440,Math.ceil(Math.max(data.settings.end,...weekly.map(s=>s.start+s.dur))/60)*60);
         return <section className="rounded-xl border border-line bg-white shadow-panel overflow-hidden" aria-label="주간 학습 시간표">
           <div className="flex flex-wrap items-center justify-between gap-3 p-4 border-b border-line">
-            <div className="flex items-center gap-2"><span className="text-sm font-semibold">이번 주 학습 일정</span><span className="text-[11px] text-muted">{visible.length}개</span></div>
+            <div className="flex items-center gap-2"><span className="text-sm font-semibold">이번 주 학습 일정</span><span className="text-xs lg:text-[11px] text-muted">{visible.length}개</span></div>
             <div className="flex items-center gap-2">
               <label htmlFor="calendar-course" className="sr-only">커리큘럼 필터</label>
               <select id="calendar-course" value={courseFilter} onChange={e=>setCourseFilter(e.target.value)} className="max-w-[145px] bg-white text-xs text-muted border border-line rounded-md px-2 py-1.5">
@@ -704,19 +866,19 @@ import './styles.css';
           {!visible.length&&(query||courseFilter!=='all')&&<div className="border-b border-line bg-paper px-4 py-3 text-xs text-muted">조건에 맞는 일정이 없어요. <button type="button" className="text-brand underline" onClick={()=>{setQuery('');setCourseFilter('all');}}>필터 초기화</button></div>}
           <div className="max-h-[670px] overflow-y-auto scrollbar">
             <div className="calendar-grid sticky top-0 z-20 bg-white border-b border-line">
-              <div className="grid place-items-center text-[9px] text-muted">시간</div>
+              <div className="grid place-items-center text-[11px] lg:text-[9px] text-muted">시간</div>
               {days.map(day=>{
                 const load=data.slots.filter(s=>s.day===day&&s.status!=='CANCELLED').reduce((a,s)=>a+s.dur,0);
                 return <div key={day} className={`calendar-day ${day===selectedDay?'selected-day':''} text-center border-l border-line py-3 ${day===today?'bg-[#faf8ff]':''}`}>
-                  <div className={`text-[11px] ${day===today?'text-brand':'text-muted'}`}>{DAY_NAMES[dayIndex(day)]}요일</div>
+                  <div className={`text-xs lg:text-[11px] ${day===today?'text-brand':'text-muted'}`}>{DAY_NAMES[dayIndex(day)]}요일</div>
                   <div className={`mx-auto my-1 grid place-items-center w-7 h-7 text-base font-semibold rounded-full ${day===today?'bg-brand text-white':''}`}>{+day.slice(8)}</div>
-                  <div className="text-[9px] text-muted">{data.rest[day]?'공식 휴식일':`${load} / ${capacity(data,day)}분`}</div>
+                  <div className="text-[11px] lg:text-[9px] text-muted">{data.rest[day]?'공식 휴식일':`${load} / ${capacity(data,day)}분`}</div>
                 </div>;
               })}
             </div>
             <div className="calendar-grid relative">
               <div className="relative bg-white" style={{height:to-from}}>
-                {Array.from({length:(to-from)/60},(_,i)=><span key={i} className="absolute right-2 text-[9px] text-muted tabular-nums" style={{top:i*60+5}}>{hm(from+i*60)}</span>)}
+                {Array.from({length:(to-from)/60},(_,i)=><span key={i} className="absolute right-2 text-[11px] lg:text-[9px] text-muted tabular-nums" style={{top:i*60+5}}>{hm(from+i*60)}</span>)}
               </div>
               {days.map(day=><div key={day} className={`calendar-day ${day===selectedDay?'selected-day':''} hour-column relative border-l border-line ${day===today?'bg-[#fdfbff]':''}`} style={{height:to-from}}
                 onDragOver={e=>e.preventDefault()} onDrop={e=>{
@@ -725,7 +887,7 @@ import './styles.css';
                   const rect=e.currentTarget.getBoundingClientRect();
                   moveSlot(id,day,Math.round((from+e.clientY-rect.top)/5)*5);
                 }}>
-                {fixedFor(data,day).filter(f=>f.end>from&&f.start<to).map((f,i)=><div key={f.id+i} className="fixed-block absolute left-1 right-1 rounded-md px-1.5 py-1 text-[9px] text-[#6b6879] overflow-hidden" style={{top:Math.max(f.start-from,0),height:Math.min(f.end,to)-Math.max(f.start,from)}}>{f.title}</div>)}
+                {fixedFor(data,day).filter(f=>f.end>from&&f.start<to).map((f,i)=><div key={f.id+i} className="fixed-block absolute left-1 right-1 rounded-md px-1.5 py-1 text-[11px] lg:text-[9px] text-[#6b6879] overflow-hidden" style={{top:Math.max(f.start-from,0),height:Math.min(f.end,to)-Math.max(f.start,from)}}>{f.title}</div>)}
                 {visible.filter(s=>s.day===day).map(s=>{
                   const c=courseOf(s),task=taskOf(s);
                   return <button type="button" key={s.id} draggable={s.status==='PLANNED'&&!s.pinned&&activeSlot?.id!==s.id} onDragStart={e=>e.dataTransfer.setData('text/plain',s.id)}
@@ -733,8 +895,8 @@ import './styles.css';
                     aria-label={`${task.title}, ${hm(s.start)}, ${s.dur}분, ${STATUS[s.status]}`}
                     className={`absolute left-1 right-1 overflow-hidden rounded-md border-l-[3px] px-1.5 py-1 text-left hover:brightness-[.97] ${s.kind==='review'?'border-dashed':''}`}
                     style={{top:s.start-from,height:Math.max(s.dur-2,27),background:c.bg,borderColor:c.color,color:c.text}}>
-                    <div className="flex items-center gap-1 text-[9px] opacity-90"><span className="tabular-nums">{hm(s.start)}</span>{s.pinned&&<Lock className="w-2.5 h-2.5" aria-hidden="true"/>}{s.status==='DONE'&&<Check className="ml-auto w-3 h-3" aria-hidden="true"/>}{s.kind==='review'&&<RefreshCw className="ml-auto w-2.5 h-2.5" aria-hidden="true"/>}</div>
-                    <div className={`truncate text-[10px] mt-0.5 font-medium ${s.status==='DONE'?'opacity-75':''}`}>{s.kind==='review'?'복습 · ':''}{task.title}</div>
+                    <div className="flex items-center gap-1 text-[11px] lg:text-[9px] opacity-90"><span className="tabular-nums">{hm(s.start)}</span>{s.pinned&&<Lock className="w-2.5 h-2.5" aria-hidden="true"/>}{s.status==='DONE'&&<Check className="ml-auto w-3 h-3" aria-hidden="true"/>}{s.kind==='review'&&<RefreshCw className="ml-auto w-2.5 h-2.5" aria-hidden="true"/>}</div>
+                    <div className={`truncate text-xs lg:text-[10px] mt-0.5 font-medium ${s.status==='DONE'?'opacity-75':''}`}>{s.kind==='review'?'복습 · ':''}{task.title}</div>
                   </button>;
                 })}
                 {day===today&&currentMinute(today)>=from&&currentMinute(today)<=to&&<div className="absolute z-10 left-0 right-0 border-t border-[#c86b70] pointer-events-none" style={{top:currentMinute(today)-from}}><span className="absolute -top-[3px] -left-0.5 h-1.5 w-1.5 rounded-full bg-[#c86b70]"/></div>}
@@ -742,8 +904,8 @@ import './styles.css';
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line px-4 py-3">
-            {data.curricula.filter(c=>!c.archived).map(c=><span key={c.id} className="flex items-center gap-1.5 text-[10px] text-muted"><span className="w-1.5 h-1.5 rounded-full" style={{background:c.color}}/>{c.name}</span>)}
-            <span className="ml-auto hidden lg:inline text-[10px] text-muted">일정을 눌러 기록 · 끌어서 이동</span>
+            {data.curricula.filter(c=>!c.archived).map(c=><span key={c.id} className="flex items-center gap-1.5 text-xs lg:text-[10px] text-muted"><span className="w-1.5 h-1.5 rounded-full" style={{background:c.color}}/>{c.name}</span>)}
+            <span className="ml-auto hidden lg:inline text-xs lg:text-[10px] text-muted">일정을 눌러 기록 · 끌어서 이동</span>
           </div>
         </section>;
       });
@@ -752,29 +914,29 @@ import './styles.css';
         const todayDone=todaySlots.filter(s=>s.status==='DONE').length;
         return <aside className="space-y-4">
           <section className="rounded-xl border border-line bg-white p-4 shadow-panel">
-            <div className="flex items-center justify-between"><h2 className="font-semibold text-sm">오늘의 할 일</h2><span className="text-[10px] text-muted">{shortDate(today)}</span></div>
+            <div className="flex items-center justify-between"><h2 className="font-semibold text-sm">오늘의 할 일</h2><span className="text-xs lg:text-[10px] text-muted">{shortDate(today)}</span></div>
             <div className="mt-4 flex items-center justify-between text-xs"><span className="text-muted">차근차근, 하나씩</span><span className="font-medium text-brand">{todayDone}<span className="text-muted"> / {todaySlots.length}</span></span></div>
             <div className="h-1.5 rounded-full bg-[#f0edf6] mt-2 overflow-hidden"><div className="h-full bg-brand rounded-full" style={{width:`${todaySlots.length?todayDone/todaySlots.length*100:0}%`}}/></div>
             <div className="mt-3 divide-y divide-line">
               {todaySlots.map(s=><div key={s.id} className="flex gap-2.5 py-3">
-                <button type="button" aria-label={`${taskOf(s)?.title} 결과 기록`} onClick={()=>setModal({type:'slot',id:s.id})} className={`shrink-0 w-[17px] h-[17px] mt-0.5 rounded border flex items-center justify-center ${s.status==='DONE'?'bg-brand border-brand text-white':'border-[#d7d3e1] hover:border-brand'}`}>{s.status==='DONE'&&<Check className="h-3 w-3" aria-hidden="true"/>}</button>
-                <button type="button" onClick={()=>setModal({type:'slot',id:s.id})} className="text-left min-w-0 flex-1">
+                <button type="button" aria-label={`${taskOf(s)?.title} 결과 기록`} onClick={()=>setModal({type:'slot',id:s.id})} className={`relative shrink-0 w-[17px] h-[17px] mt-0.5 rounded border flex items-center justify-center pointer-coarse:after:absolute pointer-coarse:after:-inset-3.5 pointer-coarse:after:content-[''] ${s.status==='DONE'?'bg-brand border-brand text-white':'border-[#d7d3e1] hover:border-brand'}`}>{s.status==='DONE'&&<Check className="h-3 w-3" aria-hidden="true"/>}</button>
+                <button type="button" onClick={()=>setModal({type:'slot',id:s.id})} className="text-left min-w-0 flex-1 pointer-coarse:min-h-11">
                   <div className={`text-xs leading-5 ${s.status==='DONE'?'line-through text-muted':'font-medium'}`}>{s.kind==='review'?'복습 · ':''}{taskOf(s)?.title}</div>
-                  <div className="mt-1 text-[10px] text-muted">{hm(s.start)} · {s.dur}분 <span className="mx-1">·</span>{STATUS[s.status]}</div>
-                  <div className="flex items-center gap-1 mt-1 text-[10px]" style={{color:courseOf(s).text}}><span className="w-1 h-1 rounded-full" style={{background:courseOf(s).color}}/>{courseOf(s).name}</div>
+                  <div className="mt-1 text-xs lg:text-[10px] text-muted">{hm(s.start)} · {s.dur}분 <span className="mx-1">·</span>{STATUS[s.status]}</div>
+                  <div className="flex items-center gap-1 mt-1 text-xs lg:text-[10px]" style={{color:courseOf(s).text}}><span className="w-1 h-1 rounded-full" style={{background:courseOf(s).color}}/>{courseOf(s).name}</div>
                 </button>
               </div>)}
               {!todaySlots.length&&<p className="text-xs text-muted py-5 leading-6">오늘 배치된 학습이 없어요.<br/>학습을 추가하거나 편안히 쉬어 가세요.</p>}
             </div>
-            <button type="button" onClick={()=>setModal({type:'task'})} className="mt-2 flex items-center justify-center gap-1.5 py-2 text-xs w-full rounded-lg border border-dashed border-[#ddd8e9] text-muted hover:bg-paper"><Plus className="h-3.5 w-3.5" aria-hidden="true"/>학습 추가</button>
+            <button type="button" onClick={()=>setModal({type:'task'})} className="mt-2 flex items-center justify-center gap-1.5 py-2 text-xs w-full rounded-lg border border-dashed border-[#ddd8e9] text-muted hover:bg-paper pointer-coarse:min-h-11"><Plus className="h-3.5 w-3.5" aria-hidden="true"/>학습 추가</button>
           </section>
 
           <section className="rounded-xl border border-[#e7e0f6] bg-[#f5f1fc] p-4">
-            <div className="flex items-center justify-between"><h2 className="text-sm font-semibold flex items-center gap-2 text-[#65469e]"><Layers className="h-4 w-4" aria-hidden="true"/>나의 세이브</h2><button type="button" className="text-muted hover:text-brand" aria-label="세이브 원장 보기" onClick={()=>setModal({type:'ledger'})}><ChevronRight className="h-4 w-4" aria-hidden="true"/></button></div>
-            <div className="mt-4 flex items-end gap-1"><span className="text-[28px] font-semibold leading-tight text-[#65469e] tabular-nums">{Math.floor(data.save/30)}</span><span className="pb-1 text-xs text-[#65469e]">장</span><span className="ml-auto pb-1 text-[10px] text-muted">잔여 {data.save%30}분 / 30분</span></div>
+            <div className="flex items-center justify-between"><h2 className="text-sm font-semibold flex items-center gap-2 text-[#65469e]"><Layers className="h-4 w-4" aria-hidden="true"/>나의 세이브</h2><button type="button" className="text-muted hover:text-brand inline-flex items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="세이브 원장 보기" onClick={()=>setModal({type:'ledger'})}><ChevronRight className="h-4 w-4" aria-hidden="true"/></button></div>
+            <div className="mt-4 flex items-end gap-1"><span className="text-[28px] font-semibold leading-tight text-[#65469e] tabular-nums">{Math.floor(data.save/30)}</span><span className="pb-1 text-xs text-[#65469e]">장</span><span className="ml-auto pb-1 text-xs lg:text-[10px] text-muted">잔여 {data.save%30}분 / 30분</span></div>
             <div className="grid grid-cols-8 gap-1.5 mt-3">{Array.from({length:8},(_,i)=><div key={i} className={`h-2 rounded-sm ${i<Math.floor(data.save/30)?'bg-[#9176d0]':'bg-[#e4dcef]'}`}/>)}</div>
-            <p className="mt-3 text-[11px] text-muted leading-5">끝까지 해낸 학습이 쌓여<br/>쉬어 갈 여유가 되어 드려요.</p>
-            <button type="button" onClick={()=>setModal({type:'rest'})} className="mt-3 bg-white border border-[#e4daef] text-[#65469e] text-xs rounded-lg py-2 w-full hover:bg-[#faf8ff]">공식 휴식일 지정하기</button>
+            <p className="mt-3 text-xs lg:text-[11px] text-muted leading-5">끝까지 해낸 학습이 쌓여<br/>쉬어 갈 여유가 되어 드려요.</p>
+            <button type="button" onClick={()=>setModal({type:'rest'})} className="mt-3 bg-white border border-[#e4daef] text-[#65469e] text-xs rounded-lg py-2 w-full hover:bg-[#faf8ff] pointer-coarse:min-h-11">공식 휴식일 지정하기</button>
           </section>
 
           <section className="rounded-xl border border-line bg-white p-4">
@@ -784,7 +946,7 @@ import './styles.css';
                 const tasks=data.tasks.filter(t=>t.cur===c.id&&!t.archived),ids=tasks.map(t=>t.id),total=tasks.reduce((a,t)=>a+t.total,0);
                 const completed=data.slots.filter(s=>ids.includes(s.task)&&s.kind==='study').reduce((a,s)=>a+(s.actual||0),0);
                 const p=total?Math.round(completed/total*100):0;
-                return <div key={c.id}><div className="flex justify-between gap-2 text-[11px]"><span className="truncate text-muted">{c.name}</span><span className="font-medium tabular-nums">{p}%</span></div><div className="mt-2 h-1 rounded-full bg-paper"><div className="h-full rounded-full" style={{width:`${p}%`,background:c.color}}/></div></div>;
+                return <div key={c.id}><div className="flex justify-between gap-2 text-xs lg:text-[11px]"><span className="truncate text-muted">{c.name}</span><span className="font-medium tabular-nums">{p}%</span></div><div className="mt-2 h-1 rounded-full bg-paper"><div className="h-full rounded-full" style={{width:`${p}%`,background:c.color}}/></div></div>;
               })}
               {!data.curricula.some(c=>!c.archived)&&<p className="text-xs text-muted">첫 커리큘럼을 추가해 주세요.</p>}
             </div>
@@ -797,15 +959,15 @@ import './styles.css';
           {days.map(day=>{
             const slots=weekly.filter(s=>s.day===day&&shown(s)).sort((a,b)=>a.start-b.start);
             return <section key={day} className={`border rounded-xl overflow-hidden bg-white ${day===today?'border-[#cfc1ee]':'border-line'}`}>
-              <div className={`p-4 border-b border-line flex items-center justify-between ${day===today?'bg-[#f7f3ff]':''}`}><h2 className="text-sm font-semibold">{DAY_NAMES[dayIndex(day)]}요일 <span className="text-xs text-muted font-normal ml-1">{shortDate(day)}</span></h2>{day===today&&<span className="text-[10px] text-brand">오늘</span>}</div>
+              <div className={`p-4 border-b border-line flex items-center justify-between ${day===today?'bg-[#f7f3ff]':''}`}><h2 className="text-sm font-semibold">{DAY_NAMES[dayIndex(day)]}요일 <span className="text-xs text-muted font-normal ml-1">{shortDate(day)}</span></h2>{day===today&&<span className="text-xs lg:text-[10px] text-brand">오늘</span>}</div>
               <div className="p-3 space-y-2">
                 {slots.map(s=><button type="button" key={s.id} onClick={()=>setModal({type:'slot',id:s.id})} className="w-full rounded-lg border border-line p-3 text-left hover:bg-paper" style={{borderLeft:`3px solid ${courseOf(s).color}`}}>
-                  <div className="flex justify-between gap-2 text-[10px] text-muted"><span>{hm(s.start)} · {s.dur}분</span><span>{STATUS[s.status]}</span></div>
+                  <div className="flex justify-between gap-2 text-xs lg:text-[10px] text-muted"><span>{hm(s.start)} · {s.dur}분</span><span>{STATUS[s.status]}</span></div>
                   <div className="mt-2 text-xs font-medium flex items-center gap-1.5">{s.status==='DONE'&&<CheckCircle className="w-3.5 h-3.5 text-brand" aria-hidden="true"/>}{s.kind==='review'?'복습 · ':''}{taskOf(s)?.title}</div>
-                  <div className="mt-2 text-[10px] text-muted">{courseOf(s).name}{s.pinned?' · 시간 고정':''}</div>
+                  <div className="mt-2 text-xs lg:text-[10px] text-muted">{courseOf(s).name}{s.pinned?' · 시간 고정':''}</div>
                 </button>)}
                 {!slots.length&&<div className="px-3 py-8 text-center text-xs text-muted">{data.rest[day]?'가볍게 쉬어 가는 날이에요.':'아직 배치된 학습이 없어요.'}</div>}
-                <button type="button" onClick={()=>setModal({type:'task',day})} className="w-full text-xs text-muted py-2 flex items-center justify-center gap-1 hover:text-brand"><Plus className="w-3.5 h-3.5" aria-hidden="true"/>학습 추가</button>
+                <button type="button" onClick={()=>setModal({type:'task',day})} className="w-full text-xs text-muted py-2 flex items-center justify-center gap-1 hover:text-brand pointer-coarse:min-h-11"><Plus className="w-3.5 h-3.5" aria-hidden="true"/>학습 추가</button>
               </div>
             </section>;
           })}
@@ -824,10 +986,10 @@ import './styles.css';
               return <section key={c.id} className="bg-white border border-line rounded-xl p-5">
                 <div className="flex items-start justify-between gap-3"><div><h2 className="flex items-center gap-2 font-semibold"><span className="w-2 h-2 rounded-full" style={{background:c.color}}/>{c.name}</h2><p className="mt-2 text-xs text-muted">목표 {shortDate(c.end)} · 총 {nf(total)}분 · 기본 단원</p></div><div className="flex"><IconButton icon={Edit} label={`${c.name} 수정`} onClick={()=>setModal({type:'curriculum',edit:c})}/><IconButton icon={Trash2} label={`${c.name} 삭제`} onClick={()=>setModal({type:'deleteCourse',id:c.id})}/></div></div>
                 <div className="divide-y divide-line mt-4">
-                  {tasks.map(t=><div key={t.id} className="flex items-center gap-3 py-3"><div className="w-8 h-8 rounded-lg bg-paper flex items-center justify-center text-muted"><List className="w-4 h-4" aria-hidden="true"/></div><div className="min-w-0 flex-1"><div className="text-xs font-medium">{t.title}</div><div className="mt-1 text-[10px] text-muted">총 {t.total}분 · 한 번에 {t.chunk}분 · 미배치 {remaining(data,t.id)}분{t.pre?` · 선행: ${data.tasks.find(x=>x.id===t.pre)?.title||'없음'}`:''}</div></div><IconButton icon={Calendar} label={`${t.title} 배치`} onClick={()=>mutate(d=>{const dur=Math.min(t.chunk,remaining(d,t.id));if(dur<10)throw new Error('배치할 미배치 분량이 없어요.');if(!place(d,t.id,dur,today))throw new Error('가능한 빈 시간을 찾지 못했어요.');},'다음 빈 시간에 배치했어요.')}/><IconButton icon={Edit} label={`${t.title} 수정`} onClick={()=>setModal({type:'task',edit:t})}/><IconButton icon={Trash2} label={`${t.title} 삭제`} onClick={()=>setModal({type:'deleteTask',id:t.id})}/></div>)}
+                  {tasks.map(t=><div key={t.id} className="flex items-center gap-3 py-3"><div className="w-8 h-8 rounded-lg bg-paper flex items-center justify-center text-muted"><List className="w-4 h-4" aria-hidden="true"/></div><div className="min-w-0 flex-1"><div className="text-xs font-medium">{t.title}</div><div className="mt-1 text-xs lg:text-[10px] text-muted">총 {t.total}분 · 한 번에 {t.chunk}분 · 미배치 {remaining(data,t.id)}분{t.pre?` · 선행: ${data.tasks.find(x=>x.id===t.pre)?.title||'없음'}`:''}</div></div><IconButton icon={Calendar} label={`${t.title} 배치`} onClick={()=>mutate(d=>{const dur=Math.min(t.chunk,remaining(d,t.id));if(dur<10)throw new Error('배치할 미배치 분량이 없어요.');if(!place(d,t.id,dur,today))throw new Error('가능한 빈 시간을 찾지 못했어요.');},'다음 빈 시간에 배치했어요.')}/><IconButton icon={Edit} label={`${t.title} 수정`} onClick={()=>setModal({type:'task',edit:t})}/><IconButton icon={Trash2} label={`${t.title} 삭제`} onClick={()=>setModal({type:'deleteTask',id:t.id})}/></div>)}
                   {!tasks.length&&<p className="py-4 text-xs text-muted">학습을 추가하면 시간표에 자동으로 배치돼요.</p>}
                 </div>
-                <button type="button" className="text-xs text-brand mt-3 flex items-center gap-1 hover:underline" onClick={()=>setModal({type:'task',cur:c.id})}><Plus className="w-3.5 h-3.5" aria-hidden="true"/>학습 추가</button>
+                <button type="button" className="text-xs text-brand mt-3 flex items-center gap-1 hover:underline pointer-coarse:min-h-11" onClick={()=>setModal({type:'task',cur:c.id})}><Plus className="w-3.5 h-3.5" aria-hidden="true"/>학습 추가</button>
               </section>;
             })}
             {!data.curricula.some(c=>!c.archived)&&<EmptyState title="첫 학습 계획을 만들어 보세요" text="커리큘럼을 추가한 뒤 학습 분량을 입력하면 시간을 나누어 배치해 드려요." action="커리큘럼 추가" onClick={()=>setModal({type:'curriculum'})}/>}
@@ -836,7 +998,7 @@ import './styles.css';
             <section className="bg-white border border-line rounded-xl p-5 self-start">
               <div className="flex items-center justify-between"><h2 className="font-semibold">고정 일정</h2><Button icon={Plus} onClick={()=>setModal({type:'fixed'})}>추가</Button></div>
               <p className="mt-2 text-xs text-muted leading-6">수업·식사·운동 시간은 학습 배치에서 제외해요.<br/>종료가 시작보다 이르면 자정을 넘는 일정으로 처리해요.</p>
-              <div className="mt-4 divide-y divide-line">{data.fixed.map(f=><div key={f.id} className="py-4 flex justify-between items-center"><div><div className="text-xs font-medium">{f.title}</div><div className="mt-1 text-[10px] text-muted">{f.days.map(d=>DAY_NAMES[d]).join('·')} · {hm(f.start)}–{hm(f.end)}</div></div><div className="flex"><IconButton icon={Edit} label={`${f.title} 수정`} onClick={()=>setModal({type:'fixed',edit:f})}/><IconButton icon={Trash2} label={`${f.title} 삭제`} onClick={()=>setModal({type:'deleteFixed',id:f.id})}/></div></div>)}</div>
+              <div className="mt-4 divide-y divide-line">{data.fixed.map(f=><div key={f.id} className="py-4 flex justify-between items-center"><div><div className="text-xs font-medium">{f.title}</div><div className="mt-1 text-xs lg:text-[10px] text-muted">{f.days.map(d=>DAY_NAMES[d]).join('·')} · {hm(f.start)}–{hm(f.end)}</div></div><div className="flex"><IconButton icon={Edit} label={`${f.title} 수정`} onClick={()=>setModal({type:'fixed',edit:f})}/><IconButton icon={Trash2} label={`${f.title} 삭제`} onClick={()=>setModal({type:'deleteFixed',id:f.id})}/></div></div>)}</div>
               <div className="border-t border-line mt-4 pt-5"><h3 className="text-xs font-semibold">공식 휴식일</h3>{Object.entries(data.rest).map(([day,cost])=><div key={day} className="flex justify-between items-center py-3 text-xs"><span>{shortDate(day)} · {cost}분 사용</span>{day>=today&&<button type="button" className="text-brand hover:underline" onClick={()=>mutate(d=>{ledger(d,'휴식일 취소',Math.min(cost,240-d.save));delete d.rest[day];},'휴식일을 취소하고 세이브를 돌려드렸어요.')}>취소</button>}</div>)}<Button className="mt-3 w-full" onClick={()=>setModal({type:'rest'})}>휴식일 지정</Button></div>
             </section>
           </div>}
@@ -860,7 +1022,7 @@ import './styles.css';
             <Field label="슬롯 간 휴식 (분)" id="set-break"><input id="set-break" name="break" type="number" min="0" max="60" step="5" required defaultValue={data.settings.break} className={inputClass}/></Field>
             <Field label="한 슬롯 최대 (분)" id="set-max"><input id="set-max" name="max" type="number" min="10" max="240" step="5" required defaultValue={data.settings.max} className={inputClass}/></Field>
           </div>
-          <fieldset><legend className="text-xs font-medium mb-2">요일별 상한 (선택)</legend><p className="text-[10px] text-muted mb-3">비워 두면 평일·주말 상한을 사용해요.</p><div className="grid grid-cols-4 sm:grid-cols-7 gap-2">{[1,2,3,4,5,6,0].map(i=><label key={i} className="text-center text-[10px] text-muted">{DAY_NAMES[i]}<input type="number" name={'day'+i} min="30" max="480" step="5" aria-label={`${DAY_NAMES[i]}요일 상한 분`} defaultValue={data.settings.days[i]||''} className="w-full border border-line rounded-md py-2 text-center mt-1 text-xs text-ink"/></label>)}</div></fieldset>
+          <fieldset><legend className="text-xs font-medium mb-2">요일별 상한 (선택)</legend><p className="text-xs lg:text-[10px] text-muted mb-3">비워 두면 평일·주말 상한을 사용해요.</p><div className="grid grid-cols-4 sm:grid-cols-7 gap-2">{[1,2,3,4,5,6,0].map(i=><label key={i} className="text-center text-xs lg:text-[10px] text-muted">{DAY_NAMES[i]}<input type="number" name={'day'+i} min="30" max="480" step="5" aria-label={`${DAY_NAMES[i]}요일 상한 분`} defaultValue={data.settings.days[i]||''} className="w-full border border-line rounded-md py-2 text-center mt-1 text-xs text-ink"/></label>)}</div></fieldset>
           <button type="submit" className="w-full bg-brand hover:bg-[#5e43c1] rounded-lg py-2.5 text-white text-xs font-medium">설정 저장</button>
         </form>;
       });
@@ -871,19 +1033,19 @@ import './styles.css';
         return <div className="space-y-5">
           <div className="grid lg:grid-cols-[1fr_280px] gap-5">
             <section className="rounded-xl border border-line bg-white p-5">
-              <div className="flex justify-between items-center"><h2 className="font-semibold">요일별 학습 시간</h2><div className="flex gap-3 text-[10px] text-muted"><span className="flex items-center gap-1"><i className="w-2 h-2 bg-[#e9e6f0] rounded-sm"/>예정</span><span className="flex items-center gap-1"><i className="w-2 h-2 bg-brand rounded-sm"/>완료</span></div></div>
+              <div className="flex justify-between items-center"><h2 className="font-semibold">요일별 학습 시간</h2><div className="flex gap-3 text-xs lg:text-[10px] text-muted"><span className="flex items-center gap-1"><i className="w-2 h-2 bg-[#e9e6f0] rounded-sm"/>예정</span><span className="flex items-center gap-1"><i className="w-2 h-2 bg-brand rounded-sm"/>완료</span></div></div>
               <div className="mt-6 h-56 flex gap-1 sm:gap-6 items-end border-b border-line px-2" role="img" aria-label={rows.map(r=>`${DAY_NAMES[dayIndex(r.day)]}요일 예정 ${r.planned}분, 완료 ${r.done}분`).join('. ')}>
                 {rows.map(r=><div key={r.day} className="relative h-full flex-1 flex items-end justify-center gap-1">
                   <div className="w-3 sm:w-7 bg-[#eeebf4] rounded-t" style={{height:`${r.planned/max*88}%`}}/>
-                  <div className="w-3 sm:w-7 bg-brand rounded-t relative" style={{height:`${Math.max(r.done/max*88,r.done?2:0)}%`}}>{r.done>0&&<span className="absolute -top-5 left-1/2 -translate-x-1/2 text-[9px] text-muted">{r.done}</span>}</div>
+                  <div className="w-3 sm:w-7 bg-brand rounded-t relative" style={{height:`${Math.max(r.done/max*88,r.done?2:0)}%`}}>{r.done>0&&<span className="absolute -top-5 left-1/2 -translate-x-1/2 text-[11px] lg:text-[9px] text-muted">{r.done}</span>}</div>
                 </div>)}
               </div>
               <div className="flex gap-1 sm:gap-6 px-2 pt-3">{rows.map(r=><div key={r.day} className="flex-1 text-center text-xs text-muted">{DAY_NAMES[dayIndex(r.day)]}</div>)}</div>
-              <p className="mt-4 text-[10px] text-muted">단위: 분 · 복습을 포함한 실제 완료 분량 기준</p>
+              <p className="mt-4 text-xs lg:text-[10px] text-muted">단위: 분 · 복습을 포함한 실제 완료 분량 기준</p>
             </section>
             <section className="rounded-xl bg-white border border-line p-5 text-center">
               <h2 className="font-semibold text-left">이번 주 달성률</h2>
-              <div className="relative w-36 h-36 mx-auto mt-6"><svg viewBox="0 0 120 120" className="w-full h-full -rotate-90" aria-hidden="true"><circle cx="60" cy="60" r="49" fill="none" stroke="#eeebf5" strokeWidth="9"/><circle cx="60" cy="60" r="49" fill="none" stroke="#7958cc" strokeWidth="9" strokeLinecap="round" strokeDasharray="307.88" strokeDashoffset={307.88*(1-Math.min(percent,100)/100)}/></svg><div className="absolute inset-0 grid place-content-center"><span className="text-[28px] font-semibold tabular-nums">{percent}%</span><span className="text-[10px] text-muted mt-1">조금씩 쌓이는 변화</span></div></div>
+              <div className="relative w-36 h-36 mx-auto mt-6"><svg viewBox="0 0 120 120" className="w-full h-full -rotate-90" aria-hidden="true"><circle cx="60" cy="60" r="49" fill="none" stroke="#eeebf5" strokeWidth="9"/><circle cx="60" cy="60" r="49" fill="none" stroke="#7958cc" strokeWidth="9" strokeLinecap="round" strokeDasharray="307.88" strokeDashoffset={307.88*(1-Math.min(percent,100)/100)}/></svg><div className="absolute inset-0 grid place-content-center"><span className="text-[28px] font-semibold tabular-nums">{percent}%</span><span className="text-xs lg:text-[10px] text-muted mt-1">조금씩 쌓이는 변화</span></div></div>
               <p className="text-xs text-muted mt-5">완료 {nf(actual)} / 예정 {nf(planned)}분</p>
             </section>
           </div>
@@ -973,10 +1135,10 @@ import './styles.css';
             <div className="rounded-xl bg-paper p-4">
               <div className="flex justify-between items-center"><h3 className="text-xs font-medium">집중 학습 세션</h3><span className="text-xs text-muted">예정 {slot.dur}분</span></div>
               {session?<><Elapsed session={data.session}>{ms=><><div className="my-5 text-center text-4xl font-semibold tabular-nums">{clockText(ms)}</div>{ms>slot.dur*3*60000&&<p className="text-xs text-amber-800 mb-3">예정 시간의 3배가 지났어요. 계속 학습 중인지 확인해 주세요.</p>}</>}</Elapsed><div className="flex gap-2"><Button className="flex-1" icon={data.session.running?Pause:Play} onClick={()=>mutate(d=>{const s=d.session;if(s.running)s.elapsed+=Date.now()-s.started;s.running=!s.running;s.started=Date.now();},null,true)}>{data.session.running?'일시정지':'재개'}</Button><Button className="flex-1" onClick={()=>mutate(d=>{d.session=null;},'타이머를 종료했어요. 아래에서 결과를 직접 기록해 주세요.',true)}>타이머 종료</Button></div></>:<Button primary className="mt-4 w-full" icon={Play} onClick={()=>startSession(slot)}>{task.url?'자료 열고 학습 시작':'타이머로 학습 시작'}</Button>}
-              <p className="mt-3 text-[10px] leading-5 text-muted">경과 시간은 참고용이에요. 완료 여부는 직접 기록해 주세요.</p>
+              <p className="mt-3 text-xs lg:text-[10px] leading-5 text-muted">경과 시간은 참고용이에요. 완료 여부는 직접 기록해 주세요.</p>
             </div>
-            <div><h3 className="text-xs font-semibold mb-3">얼마나 진행하셨나요?</h3><div className="grid grid-cols-5 gap-1.5">{[[1,'완료'],[.75,'75%'],[.5,'50%'],[.25,'25%'],[0,'못 했어요']].map(([value,label])=><button key={value} type="button" onClick={()=>setRate(value)} aria-pressed={rate===value} className={`rounded-lg border py-2.5 text-[11px] ${rate===value?'bg-[#f1ebfc] border-brand text-brand':'border-line text-muted hover:bg-paper'}`}>{label}</button>)}</div></div>
-            {rate>0&&<div><h3 className="text-xs font-semibold mb-3">체감 난이도</h3><div className="grid grid-cols-3 gap-2">{['쉬움','보통','어려움'].map(label=><button type="button" key={label} onClick={()=>setDifficulty(label)} aria-pressed={difficulty===label} className={`rounded-lg border py-2 text-xs ${difficulty===label?'border-brand bg-[#f5f1fc] text-brand':'border-line text-muted hover:bg-paper'}`}>{label}</button>)}</div><p className="text-[10px] text-muted mt-2">난이도에 맞춰 필요한 복습을 배치해 드려요.</p></div>}
+            <div><h3 className="text-xs font-semibold mb-3">얼마나 진행하셨나요?</h3><div className="grid grid-cols-5 gap-1.5">{[[1,'완료'],[.75,'75%'],[.5,'50%'],[.25,'25%'],[0,'못 했어요']].map(([value,label])=><button key={value} type="button" onClick={()=>setRate(value)} aria-pressed={rate===value} className={`rounded-lg border py-2.5 text-xs lg:text-[11px] ${rate===value?'bg-[#f1ebfc] border-brand text-brand':'border-line text-muted hover:bg-paper'}`}>{label}</button>)}</div></div>
+            {rate>0&&<div><h3 className="text-xs font-semibold mb-3">체감 난이도</h3><div className="grid grid-cols-3 gap-2">{['쉬움','보통','어려움'].map(label=><button type="button" key={label} onClick={()=>setDifficulty(label)} aria-pressed={difficulty===label} className={`rounded-lg border py-2 text-xs ${difficulty===label?'border-brand bg-[#f5f1fc] text-brand':'border-line text-muted hover:bg-paper'}`}>{label}</button>)}</div><p className="text-xs lg:text-[10px] text-muted mt-2">난이도에 맞춰 필요한 복습을 배치해 드려요.</p></div>}
             <Button primary className="w-full" icon={Check} onClick={()=>record(slot.id,rate,difficulty)}>결과 기록하기</Button>
             <div className="border-t border-line pt-4 flex gap-2 flex-wrap">
               <Button icon={slot.pinned?Unlock:Lock} onClick={()=>mutate(d=>{d.slots.find(s=>s.id===slot.id).pinned=!slot.pinned;},slot.pinned?'시간 고정을 해제했어요.':'자동 배치에서 보호하는 일정이에요.',true)}>{slot.pinned?'고정 해제':'시간 고정'}</Button>
@@ -1011,7 +1173,7 @@ import './styles.css';
         }).filter(r=>r.changed);
         return <div className="space-y-4">
           <div className="rounded-lg bg-[#f5f1fc] p-3 flex items-start gap-2 text-xs leading-6 text-[#65469e]"><Lock className="w-4 h-4 shrink-0 mt-1" aria-hidden="true"/>완료 기록, 복습, 진행 중 세션과 고정 일정은 보호해요. 마감일과 선행 학습 순서를 지켜 60일 범위에서 계산했어요.</div>
-          <div className="divide-y divide-line">{rows.map(r=><label key={r.task.id} className="flex items-start gap-3 py-4"><input type="checkbox" className="mt-1" checked={selected.includes(r.task.id)} onChange={e=>setSelected(e.target.checked?[...selected,r.task.id]:selected.filter(id=>id!==r.task.id))}/><span className="flex-1"><span className="block text-sm font-medium">{r.task.title}</span><span className="mt-1 block text-xs text-muted">예정 슬롯 {r.old.length}개 → {r.after.length}개 · 미배치 {remaining(next,r.task.id)}분</span><span className="block mt-1 text-[10px] text-muted">목표일 이후 {r.after.filter(s=>s.day>data.curricula.find(c=>c.id===r.task.cur).end).length}개</span></span></label>)}</div>
+          <div className="divide-y divide-line">{rows.map(r=><label key={r.task.id} className="flex items-start gap-3 py-4"><input type="checkbox" className="mt-1" checked={selected.includes(r.task.id)} onChange={e=>setSelected(e.target.checked?[...selected,r.task.id]:selected.filter(id=>id!==r.task.id))}/><span className="flex-1"><span className="block text-sm font-medium">{r.task.title}</span><span className="mt-1 block text-xs text-muted">예정 슬롯 {r.old.length}개 → {r.after.length}개 · 미배치 {remaining(next,r.task.id)}분</span><span className="block mt-1 text-xs lg:text-[10px] text-muted">목표일 이후 {r.after.filter(s=>s.day>data.curricula.find(c=>c.id===r.task.cur).end).length}개</span></span></label>)}</div>
           {!rows.length&&<div className="text-center py-6 text-muted text-sm">다시 배치할 일정이 없어요.</div>}
           <Button primary className="w-full" disabled={!rows.some(r=>selected.includes(r.task.id))} onClick={()=>{
             if(data.revision!==modal.revision||Date.now()-modal.created>86400000){notify('변경안이 만료됐어요. 다시 계산해 주세요.');close();return;}
@@ -1066,23 +1228,23 @@ import './styles.css';
         if(modal.type==='preview')return <Modal {...shared} wide title="자동 배치 미리보기" description="아직 적용되지 않았어요. 변경 내용을 확인한 후 선택해 주세요."><Preview/></Modal>;
         if(modal.type==='rest')return <Modal {...shared} title="쉬어 가는 날을 계획하세요" description="휴식도 오래 이어 가기 위한 좋은 루틴이에요."><RestForm/></Modal>;
         if(modal.type==='ledger')return <Modal {...shared} title="나의 세이브 원장" description={`현재 잔액 ${data.save}분 · 최대 240분`}>
-          <div className="divide-y divide-line">{data.ledger.map(l=><div key={l.id} className="py-3 flex justify-between items-center"><div><p className="text-xs">{l.label}</p><p className="text-[10px] text-muted mt-1">{shortDate(l.day)}</p></div><span className={`text-sm tabular-nums font-medium ${l.amount>0?'text-brand':'text-muted'}`}>{l.amount>0?'+':''}{l.amount}분</span></div>)}</div>
+          <div className="divide-y divide-line">{data.ledger.map(l=><div key={l.id} className="py-3 flex justify-between items-center"><div><p className="text-xs">{l.label}</p><p className="text-xs lg:text-[10px] text-muted mt-1">{shortDate(l.day)}</p></div><span className={`text-sm tabular-nums font-medium ${l.amount>0?'text-brand':'text-muted'}`}>{l.amount>0?'+':''}{l.amount}분</span></div>)}</div>
         </Modal>;
         if(modal.type==='mode')return <Modal {...shared} title="오늘의 에너지에 맞춰" description="모드를 바꾸어도 기존 기록이나 일정은 자동으로 변경하지 않아요.">
           <div className="space-y-3">{[['normal','일반 모드','설정한 일일 상한으로 꾸준히 진행해요.',Sun],['low','저에너지 모드','오늘만 30분. 작게 시작해도 충분해요.',Zap],['recovery','회복 모드','하루 30분, 학습 3회 완료 후 일반 모드로 돌아가요.',Heart]].map(([id,label,text,Icon])=><button type="button" key={id} onClick={()=>mutate(d=>{d.mode=id;d.recovery=0;},`${label}로 전환했어요. 자동 배치에서 새 일정을 확인해 주세요.`)} className={`text-left border rounded-xl p-4 w-full flex gap-3 ${data.mode===id?'bg-[#f7f3fe] border-brand':'border-line hover:bg-paper'}`}><Icon className="w-5 h-5 text-brand shrink-0" aria-hidden="true"/><span><span className="font-medium text-sm">{label}</span><span className="block mt-1 text-xs leading-6 text-muted">{text}</span></span>{data.mode===id&&<Check className="w-4 h-4 ml-auto shrink-0 text-brand" aria-hidden="true"/>}</button>)}</div>
         </Modal>;
         if(modal.type==='shutdown')return <Modal {...shared} title="오늘 하루도 수고했어요" description="아직 기록하지 않은 학습을 확인하고 하루를 마무리하세요.">
           <div className="rounded-lg bg-paper p-4 mb-4 text-xs text-muted">오늘 실제 학습 <strong className="text-ink">{todaySlots.reduce((a,s)=>a+(s.actual||0),0)}분</strong> · 정리할 일정 <strong className="text-ink">{pending.length}개</strong></div>
-          <div className="divide-y divide-line">{pending.map(s=><button type="button" key={s.id} onClick={()=>setModal({type:'slot',id:s.id})} className="w-full py-3 flex items-center justify-between gap-3 text-left hover:text-brand"><span className="text-xs">{taskOf(s)?.title}<span className="block text-[10px] text-muted mt-1">{shortDate(s.day)} {hm(s.start)} · {s.dur}분</span></span><ChevronRight className="w-4 h-4 text-muted" aria-hidden="true"/></button>)}</div>
+          <div className="divide-y divide-line">{pending.map(s=><button type="button" key={s.id} onClick={()=>setModal({type:'slot',id:s.id})} className="w-full py-3 flex items-center justify-between gap-3 text-left hover:text-brand"><span className="text-xs">{taskOf(s)?.title}<span className="block text-xs lg:text-[10px] text-muted mt-1">{shortDate(s.day)} {hm(s.start)} · {s.dur}분</span></span><ChevronRight className="w-4 h-4 text-muted" aria-hidden="true"/></button>)}</div>
           {!pending.length&&<p className="text-sm text-muted text-center py-5">정리할 일정이 없어요. 편안한 저녁 보내세요.</p>}
           <Button primary className="w-full mt-4" onClick={()=>mutate(d=>{if(!d.closed.includes(today))d.closed.push(today);},'오늘의 마감을 기록했어요. 미기록 학습은 그대로 보존했어요.')}>하루 마감 기록</Button>
         </Modal>;
         if(modal.type==='policies')return <Modal {...shared} wide title="확정 정책 및 저장 안내" description="커리큘럼 루틴 v2.1 · 16개 구현 기준">
-          <div className="rounded-lg bg-[#f5f1fc] text-[#65469e] text-xs leading-6 p-4 mb-5">학습 데이터는 계정별로 서버(PostgreSQL)에 저장되고 여러 기기에서 함께 봅니다. 변경은 서버 버전(revision)을 확인해 저장하며, 다른 기기에서 먼저 바뀌면 충돌을 알려 드립니다. 일정 시작 전 푸시 알림은 알림 메뉴에서 기기별로 켤 수 있습니다. AI 코치는 아직 연결되지 않았습니다.</div>
+          <div className="rounded-lg bg-[#f5f1fc] text-[#65469e] text-xs leading-6 p-4 mb-5">학습 데이터는 계정별로 서버(PostgreSQL)에 저장되고 여러 기기에서 함께 봅니다. 변경은 서버 버전(revision)을 확인해 저장하며, 다른 기기에서 먼저 바뀌면 충돌을 알려 드립니다. 일정 시작 전 푸시 알림은 알림 메뉴에서 기기별로 켤 수 있습니다. AI 코치는 동의한 뒤 직접 요청할 때만 학습 요약을 외부 AI 서비스(Anthropic)로 보냅니다.</div>
           <ol className="divide-y divide-line">{POLICIES.map(([title,text],i)=><li key={title} className="py-3"><h3 className="text-xs font-semibold">{i+1}. {title}</h3><p className="text-xs text-muted leading-6 mt-1">{text}</p></li>)}</ol>
         </Modal>;
         if(modal.type==='backup')return <Modal {...shared} title="내 학습 데이터 관리" description="학습 데이터는 계정별로 서버에 저장되고, 이 브라우저에는 사본이 남아요. 중요한 기록은 정기적으로 백업하세요.">
-          <div className="space-y-3"><Button className="w-full" icon={Download} onClick={()=>download()}>JSON 백업 내보내기</Button><Button className="w-full" icon={Upload} onClick={()=>fileRef.current?.click()}>백업 파일 가져오기</Button><Button className="w-full !text-red-700" icon={Trash2} onClick={()=>setModal({type:'reset'})}>모든 데이터 초기화</Button><p className="text-[11px] text-muted leading-6">현재 React 화면에서 내보낸 스키마 21 백업을 지원합니다. 첨부된 이전 프로토타입의 v4 데이터는 별도 이관이 필요합니다.</p></div>
+          <div className="space-y-3"><Button className="w-full" icon={Download} onClick={()=>download()}>JSON 백업 내보내기</Button><Button className="w-full" icon={Upload} onClick={()=>fileRef.current?.click()}>백업 파일 가져오기</Button><Button className="w-full !text-red-700" icon={Trash2} onClick={()=>setModal({type:'reset'})}>모든 데이터 초기화</Button><p className="text-xs lg:text-[11px] text-muted leading-6">현재 React 화면에서 내보낸 스키마 21 백업을 지원합니다. 첨부된 이전 프로토타입의 v4 데이터는 별도 이관이 필요합니다.</p></div>
         </Modal>;
         if(modal.type==='import')return <Modal {...shared} title="백업 파일을 가져올까요?" description="현재 데이터가 파일 내용으로 교체됩니다. 직전 작업 되돌리기로 복원할 수 있어요."><div className="text-xs text-muted mb-5">커리큘럼 {modal.parsed.curricula.length}개 · 학습 {modal.parsed.tasks.length}개 · 일정 {modal.parsed.slots.length}개</div><Button primary className="w-full" onClick={()=>{setUndo(clone(data));setData({...modal.parsed,session:null,revision:data.revision+1});close();notify('백업을 가져왔어요. 진행 중이던 타이머는 재개하지 않았어요.');}}>현재 데이터를 백업으로 교체</Button></Modal>;
         if(modal.type==='deleteTask')return <Modal {...shared} title="이 학습을 삭제할까요?" description="예정된 일정은 취소되고, 완료 기록은 보관됩니다.">
@@ -1095,6 +1257,7 @@ import './styles.css';
           <div className="space-y-3"><Button className="w-full" icon={Download} onClick={exportUnsynced}>먼저 백업 파일로 내보내기</Button><div className="flex gap-3"><Button className="flex-1" onClick={close}>취소</Button><Button className="flex-1 !text-red-700" onClick={()=>logout(modal.everywhere)}>그래도 로그아웃</Button></div></div>
         </Modal>;
         if(modal.type==='notifications')return <Modal {...shared} title="알림" description="일정이 시작되기 전에 이 기기로 알려 드려요."><PushSettings/></Modal>;
+        if(modal.type==='coach')return <Modal {...shared} title="AI 코치" description="내가 요청할 때만, 보낼 내용을 확인한 뒤에 조언을 받아요."><AiCoach/></Modal>;
         if(modal.type==='security')return <Modal {...shared} title="보안 · 로그인 기기" description="로그인된 기기를 확인하고, 필요하면 로그아웃하거나 비밀번호를 바꿀 수 있어요."><SecurityPanel onLogoutAll={()=>requestLogout(true)}/></Modal>;
         if(modal.type==='deleteAccount')return <Modal {...shared} title="계정을 삭제할까요?" description="계정과 모든 학습 데이터가 영구 삭제되며 되돌릴 수 없어요."><DeleteAccountForm/></Modal>;
         if(modal.type==='reset')return <Modal {...shared} title="모든 학습 데이터를 지울까요?" description="커리큘럼, 학습, 일정, 기록, 세이브가 모두 삭제됩니다. 직전 상태는 되돌리기로 복구할 수 있어요.">
@@ -1113,21 +1276,22 @@ import './styles.css';
         return null;
       });
 
-      if(!token)return <main id="main-content"><AuthScreen note={authNote} onAuthed={signedIn}/></main>;
+      if(resetToken)return <main id="main-content"><AuthScreen key="reset" resetToken={resetToken} onResetDone={resetDone} note={authNote} onAuthed={signedIn}/></main>;
+      if(!token)return <main id="main-content"><AuthScreen key="auth" note={authNote} onAuthed={signedIn}/></main>;
       const syncLabel={idle:'',loading:'',pending:'저장 중',saved:'서버에 저장됨',offline:'오프라인 · 연결되면 자동 저장',conflict:'다른 기기와 충돌했어요',error:'저장하지 못했어요. 다시 시도합니다'}[sync];
       return <div className="min-h-screen lg:grid lg:grid-cols-[224px_minmax(0,1fr)]">
         <div className="hidden lg:block sticky top-0 h-dvh"><Sidebar/></div>
-        {mobile&&<div className="fixed inset-0 z-40 lg:hidden bg-ink/30" onClick={()=>setMobile(false)}><div className="w-[270px] max-w-[85vw] h-dvh overflow-y-auto" onClick={e=>e.stopPropagation()}><Sidebar/></div><button type="button" aria-label="메뉴 닫기" onClick={()=>setMobile(false)} className="absolute top-4 right-4 p-2 bg-white rounded-lg"><X className="w-5 h-5" aria-hidden="true"/></button></div>}
+        {mobile&&<div className="fixed inset-0 z-40 lg:hidden bg-ink/30" onClick={()=>setMobile(false)}><div className="w-[270px] max-w-[85vw] h-dvh overflow-y-auto" onClick={e=>e.stopPropagation()}><Sidebar/></div><button type="button" aria-label="메뉴 닫기" onClick={()=>setMobile(false)} className="absolute top-4 right-4 p-2 bg-white rounded-lg pointer-coarse:min-h-11 pointer-coarse:min-w-11 inline-flex items-center justify-center"><X className="w-5 h-5" aria-hidden="true"/></button></div>}
         <main className="min-w-0">
           <header className="h-[72px] px-4 sm:px-7 border-b border-line bg-white flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0"><IconButton icon={Menu} label="메뉴 열기" className="lg:hidden" onClick={()=>setMobile(true)}/><span className="text-xs text-muted hidden sm:inline">나의 학습 공간</span><ChevronRight className="w-3 h-3 text-muted hidden sm:block" aria-hidden="true"/><span className="text-xs font-medium truncate">{NAV.find(n=>n.id===view)?.label}</span></div>
             <div className="flex items-center gap-2 sm:gap-4">
-              <div className="relative hidden md:block"><Search className="absolute left-3 top-2.5 w-3.5 h-3.5 text-muted" aria-hidden="true"/><label htmlFor="global-search" className="sr-only">학습 검색</label><input id="global-search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="학습을 검색해 보세요" className="w-44 xl:w-52 rounded-lg bg-paper py-2 pl-9 pr-3 text-[11px] border border-transparent focus:bg-white"/></div>
-              {syncLabel&&<span role="status" className="hidden md:inline text-[11px] text-muted">{syncLabel}</span>}
+              <div className="relative hidden md:block"><Search className="absolute left-3 top-2.5 w-3.5 h-3.5 text-muted" aria-hidden="true"/><label htmlFor="global-search" className="sr-only">학습 검색</label><input id="global-search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="학습을 검색해 보세요" className="w-44 xl:w-52 rounded-lg bg-paper py-2 pl-9 pr-3 text-xs lg:text-[11px] border border-transparent focus:bg-white"/></div>
+              {syncLabel&&<span role="status" className="hidden md:inline text-xs lg:text-[11px] text-muted">{syncLabel}</span>}
               <IconButton icon={Download} label="데이터 백업 관리" onClick={()=>setModal({type:'backup'})}/>
               <span className="relative"><IconButton icon={Bell} label={`정리할 학습 ${pending.length}개`} onClick={()=>setModal({type:'shutdown'})}/>{pending.length>0&&<span className="absolute right-2 top-1.5 w-1.5 h-1.5 rounded-full bg-brand border border-white"/>}</span>
               <span className="hidden sm:block h-6 w-px bg-line"/>
-              <button type="button" onClick={()=>setModal({type:'backup'})} aria-label="나의 저장 공간" className="w-8 h-8 rounded-full bg-[#efebf8] text-brand text-xs font-semibold">나</button>
+              <button type="button" onClick={()=>setModal({type:'backup'})} aria-label="나의 저장 공간" className="w-8 h-8 pointer-coarse:w-11 pointer-coarse:h-11 rounded-full bg-[#efebf8] text-brand text-xs font-semibold">나</button>
             </div>
           </header>
 
@@ -1135,7 +1299,7 @@ import './styles.css';
             {storageError&&<div role="alert" className="mb-4 p-3 border border-red-200 bg-red-50 rounded-lg text-xs text-red-800">브라우저에 저장하지 못했어요. 데이터 백업에서 JSON 파일을 내보내 주세요.</div>}
             {sync==='conflict'&&<div role="alert" className="mb-4 p-3 border border-amber-200 bg-amber-50 rounded-lg text-xs text-amber-900 flex flex-wrap items-center gap-3">다른 기기에서 먼저 바뀌어서 이 기기의 변경이 아직 저장되지 않았어요. 변경 내용은 이 기기에 백업되어 있어요. <button type="button" className="rounded-md bg-white border border-amber-300 px-2 py-1 font-semibold" onClick={()=>restoreLocal()}>내 변경 복원</button><button type="button" className="rounded-md bg-white border border-amber-300 px-2 py-1 font-semibold" onClick={()=>keepServer()}>서버 버전 사용 (내 변경 버림)</button></div>}
             <div className="flex flex-wrap justify-between items-start gap-4">
-              <div><div className="flex items-center gap-2"><h1 className="text-[24px] sm:text-[26px] font-semibold tracking-tight leading-snug">{NAV.find(n=>n.id===view)?.label}</h1><span className="text-[10px] px-2 py-1 border border-[#e3dbf3] text-brand rounded-full bg-[#f6f2fc]">나의 루틴</span></div><p className="text-xs text-muted mt-2">무리하지 않고, 멈추지 않고. 나만의 속도로 쌓아 가세요.</p></div>
+              <div><div className="flex items-center gap-2"><h1 className="text-[24px] sm:text-[26px] font-semibold tracking-tight leading-snug">{NAV.find(n=>n.id===view)?.label}</h1><span className="text-xs lg:text-[10px] px-2 py-1 border border-[#e3dbf3] text-brand rounded-full bg-[#f6f2fc]">나의 루틴</span></div><p className="text-xs text-muted mt-2">무리하지 않고, 멈추지 않고. 나만의 속도로 쌓아 가세요.</p></div>
               <div className="flex gap-2"><Button icon={RefreshCw} onClick={openPreview}>자동 배치</Button><Button primary icon={Plus} onClick={()=>setModal({type:'task'})}>학습 추가</Button></div>
             </div>
 
@@ -1146,7 +1310,7 @@ import './styles.css';
                 {label:'주간 달성률',value:percent,unit:'%',sub:'예정된 학습 시간 기준',icon:Target},
                 {label:'미배치 학습량',value:nf(totalRemaining),unit:'분',sub:'자동 배치로 일정 만들기',icon:Clock}
               ].map((m,i)=><div key={m.label} className={`px-4 sm:px-5 py-4 ${i%2?'border-l border-line':''} ${i>1?'border-t md:border-t-0 md:border-l border-line':''}`}>
-                <div className="flex items-center justify-between text-xs text-muted"><span>{m.label}</span><m.icon className="w-3.5 h-3.5 text-[#9991ad]" aria-hidden="true"/></div><div className="mt-2.5 flex items-baseline gap-1"><span className="text-[25px] font-semibold tabular-nums tracking-tight">{m.value}</span><span className="text-xs text-muted">{m.unit}</span></div><p className="mt-1 text-[10px] text-muted">{m.sub}</p>
+                <div className="flex items-center justify-between text-xs text-muted"><span>{m.label}</span><m.icon className="w-3.5 h-3.5 text-[#9991ad]" aria-hidden="true"/></div><div className="mt-2.5 flex items-baseline gap-1"><span className="text-[25px] font-semibold tabular-nums tracking-tight">{m.value}</span><span className="text-xs text-muted">{m.unit}</span></div><p className="mt-1 text-xs lg:text-[10px] text-muted">{m.sub}</p>
               </div>)}
             </section>
 
@@ -1154,11 +1318,11 @@ import './styles.css';
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex items-center border border-line rounded-lg bg-white"><IconButton icon={ChevronRight} label="이전 주" className="rotate-180 !rounded-none" onClick={()=>shiftWeek(-1)}/><span className="text-xs px-1 font-medium tabular-nums">{new Date(week+'T12:00:00').getFullYear()}년 {+week.slice(5,7)}월 {+week.slice(8)}일 – {+days[6].slice(5,7)!==+week.slice(5,7)?`${+days[6].slice(5,7)}월 `:''}{+days[6].slice(8)}일</span><IconButton icon={ChevronRight} label="다음 주" className="!rounded-none" onClick={()=>shiftWeek(1)}/></div>
                 <Button className="!text-xs !py-2" onClick={()=>{setWeek(weekStart(today));setSelectedDay(today);}}>오늘</Button>
-                {undo&&<button type="button" className="text-[11px] text-brand hover:underline px-2" onClick={()=>{setData({...undo,revision:data.revision+1});setUndo(null);notify('직전 작업을 되돌렸어요.');}}>되돌리기</button>}
+                {undo&&<button type="button" className="text-xs lg:text-[11px] text-brand hover:underline px-2" onClick={()=>{setData({...undo,revision:data.revision+1});setUndo(null);notify('직전 작업을 되돌렸어요.');}}>되돌리기</button>}
               </div>
               <div className="flex items-center gap-2">
-                <button type="button" onClick={()=>setModal({type:'mode'})} className="flex items-center gap-1.5 text-[11px] text-muted hover:text-brand px-2 py-2"><span className="w-1.5 h-1.5 bg-[#8b77b1] rounded-full"/>{data.mode==='normal'?'일반 모드':data.mode==='low'?'저에너지 모드':`회복 모드 ${data.recovery}/3`}<ChevronDown className="w-3 h-3" aria-hidden="true"/></button>
-                <Button className="!text-[11px]" icon={CheckCircle} onClick={()=>setModal({type:'shutdown'})}>하루 마감</Button>
+                <button type="button" onClick={()=>setModal({type:'mode'})} className="flex items-center gap-1.5 text-xs lg:text-[11px] text-muted hover:text-brand px-2 py-2 pointer-coarse:min-h-11"><span className="w-1.5 h-1.5 bg-[#8b77b1] rounded-full"/>{data.mode==='normal'?'일반 모드':data.mode==='low'?'저에너지 모드':`회복 모드 ${data.recovery}/3`}<ChevronDown className="w-3 h-3" aria-hidden="true"/></button>
+                <Button className="!text-xs lg:text-[11px]" icon={CheckCircle} onClick={()=>setModal({type:'shutdown'})}>하루 마감</Button>
               </div>
             </div>
 
@@ -1166,19 +1330,27 @@ import './styles.css';
 
             {view==='cal'?<div className="grid xl:grid-cols-[minmax(0,1fr)_248px] gap-5 items-start"><CalendarView/><RightPanel/></div>:view==='board'?<BoardView/>:view==='plan'?<PlanView/>:<StatsView/>}
 
-            <footer className="mt-6 flex flex-wrap gap-2 justify-between text-[10px] text-muted">
-              <span>오늘의 작은 실천이 내일의 실력이 됩니다.</span><button type="button" className="hover:text-brand flex items-center gap-1" onClick={()=>setModal({type:'policies'})}><Lock className="w-2.5 h-2.5" aria-hidden="true"/>서버 저장 · v3</button>
-              <button type="button" className="hover:text-brand" onClick={()=>requestLogout()}>로그아웃</button><button type="button" className="hover:text-brand" onClick={()=>setModal({type:'notifications'})}>알림</button><button type="button" className="hover:text-brand" onClick={()=>setModal({type:'security'})}>보안·기기</button><a href="/privacy.html" className="hover:text-brand">개인정보 처리방침</a><button type="button" className="hover:text-red-700" onClick={()=>setModal({type:'deleteAccount'})}>계정 삭제</button>
+            <footer className="mt-6 text-xs lg:text-[10px] text-muted">
+              <p className="mb-1">오늘의 작은 실천이 내일의 실력이 됩니다.</p>
+              <nav aria-label="계정과 정책" className="-mx-2 flex flex-wrap items-center">
+                <button type="button" className="inline-flex items-center gap-1 px-2 py-1 pointer-coarse:min-h-11 hover:text-brand" onClick={()=>setModal({type:'policies'})}><Lock className="w-2.5 h-2.5" aria-hidden="true"/>서버 저장 · v3</button>
+                <button type="button" className="px-2 py-1 pointer-coarse:min-h-11 hover:text-brand" onClick={()=>requestLogout()}>로그아웃</button>
+                <button type="button" className="px-2 py-1 pointer-coarse:min-h-11 hover:text-brand" onClick={()=>setModal({type:'notifications'})}>알림</button>
+                <button type="button" className="px-2 py-1 pointer-coarse:min-h-11 hover:text-brand" onClick={()=>setModal({type:'coach'})}>AI 코치</button>
+                <button type="button" className="px-2 py-1 pointer-coarse:min-h-11 hover:text-brand" onClick={()=>setModal({type:'security'})}>보안·기기</button>
+                <a href="/privacy.html" className="inline-flex items-center px-2 py-1 pointer-coarse:min-h-11 hover:text-brand">개인정보 처리방침</a>
+                <button type="button" className="px-2 py-1 pointer-coarse:min-h-11 hover:text-red-700 lg:ml-auto" onClick={()=>setModal({type:'deleteAccount'})}>계정 삭제</button>
+              </nav>
             </footer>
           </div>
         </main>
         <input ref={fileRef} type="file" accept=".json,application/json" className="hidden" aria-label="학습 백업 파일 선택" onChange={importFile}/>
         {modal&&<React.Fragment key={`${modal.type}:${modal.id||modal.edit?.id||''}`}><ModalContent/></React.Fragment>}
-        {toast&&<div role="status" aria-live="polite" className="fixed z-[70] bottom-5 left-1/2 -translate-x-1/2 max-w-[calc(100%-32px)] w-max rounded-xl bg-[#30283f] shadow-lg px-4 py-3 text-xs text-white flex items-start gap-2"><CheckCircle className="w-4 h-4 shrink-0 text-[#c9b5f4]" aria-hidden="true"/><span className="leading-5">{toast}</span><button type="button" aria-label="알림 닫기" className="ml-2 p-0.5 hover:text-[#c9b5f4]" onClick={()=>setToast('')}><X className="w-3.5 h-3.5" aria-hidden="true"/></button></div>}
+        {toast&&<div role="status" aria-live="polite" className="fixed z-[70] bottom-[calc(1.25rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 max-w-[calc(100%-32px)] w-max rounded-xl bg-[#30283f] shadow-lg px-4 py-3 text-xs text-white flex items-start gap-2"><CheckCircle className="w-4 h-4 shrink-0 text-[#c9b5f4]" aria-hidden="true"/><span className="leading-5">{toast}</span><button type="button" aria-label="알림 닫기" className="ml-2 p-0.5 hover:text-[#c9b5f4]" onClick={()=>setToast('')}><X className="w-3.5 h-3.5" aria-hidden="true"/></button></div>}
       </div>;
     }
     if(import.meta.env.PROD&&'serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js');
     if (!import.meta.env.VITEST) createRoot(document.getElementById('root')).render(<App/>);
 
-    export { App, PushSettings };
+    export { App, PushSettings, AiCoach };
   
