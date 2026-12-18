@@ -1,0 +1,28 @@
+name: Push reminders
+
+# 일정 시작 전 푸시 알림을 보내는 주기 실행기. 서버의 /api/v1/push/run을 5분마다 부른다.
+# 저장소 시크릿 PUSH_RUN_URL, CRON_SECRET이 없으면 아무 일도 하지 않고 끝난다.
+# GitHub의 예약 실행은 몇 분씩 늦어질 수 있다. 더 정확해야 하면 Vercel Cron(Pro)을 쓰고 이 파일은 지운다.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Call the reminder endpoint
+        env:
+          PUSH_RUN_URL: ${{ secrets.PUSH_RUN_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$PUSH_RUN_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "PUSH_RUN_URL 또는 CRON_SECRET 시크릿이 없어 건너뜁니다."
+            exit 0
+          fi
+          curl --fail-with-body --silent --show-error --max-time 40 -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" "$PUSH_RUN_URL"

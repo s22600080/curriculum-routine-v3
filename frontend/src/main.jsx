@@ -7,6 +7,7 @@ import {
   CheckCircle, Info, ExternalLink, Target, Zap, Heart, Trash2, Folder,
   AlertCircle, Sun, User, Minus, List, Edit,
 } from 'lucide-react';
+import { currentSubscription, disablePush, enablePush, pushSupported } from './push.js';
 import './styles.css';
 
 
@@ -308,6 +309,63 @@ import './styles.css';
             {msg&&<p role="status" className="text-xs text-muted">{msg}</p>}
           </form>
         </section>
+      </div>;
+    }
+
+    function PushSettings(){
+      const [state,setState]=useState('loading');
+      const [config,setConfig]=useState(null);
+      const [msg,setMsg]=useState('');
+      const [busy,setBusy]=useState(false);
+      async function refresh(){
+        if(!pushSupported()){setState('unsupported');return;}
+        try{
+          const r=await fetch('/api/v1/push/config');
+          const c=await r.json();
+          setConfig(c);
+          if(!c.enabled){setState('unavailable');return;}
+          if(Notification.permission==='denied'){setState('blocked');return;}
+          setState(await currentSubscription()?'on':'off');
+        }catch(e){setState('error');}
+      }
+      useEffect(()=>{refresh();},[]);
+      async function turnOn(){
+        setBusy(true);setMsg('');
+        try{
+          const result=await enablePush({publicKey:config.public_key,authHeaders});
+          if(result.ok){setState('on');setMsg('이 기기에서 알림을 켰어요. 일정이 시작되기 10분 전에 알려 드려요.');}
+          else if(result.reason==='denied')setMsg('알림 권한이 허용되지 않았어요. 브라우저 설정에서 알림을 허용해 주세요.');
+          else setMsg(result.message||'알림을 켜지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+        }catch(e){setMsg('알림을 켜지 못했어요. 이 브라우저에서는 지원하지 않을 수 있어요.');}
+        finally{setBusy(false);refresh();}
+      }
+      async function turnOff(){
+        setBusy(true);setMsg('');
+        try{await disablePush({authHeaders});setMsg('이 기기의 알림을 껐어요.');}
+        finally{setBusy(false);refresh();}
+      }
+      async function sendTest(){
+        setBusy(true);setMsg('');
+        try{
+          const r=await fetch('/api/v1/push/test',{method:'POST',headers:authHeaders()});
+          const b=await r.json().catch(()=>({}));
+          setMsg(r.ok?'테스트 알림을 보냈어요. 잠시 뒤 도착해요.':(typeof b.message==='string'?b.message:'보내지 못했어요.'));
+        }finally{setBusy(false);}
+      }
+      const notes={
+        loading:'확인하는 중…',
+        unsupported:'이 브라우저는 푸시 알림을 지원하지 않아요. iPhone은 홈 화면에 추가한 앱에서만 쓸 수 있어요.',
+        unavailable:'이 서버에는 아직 푸시 알림이 설정되지 않았어요.',
+        blocked:'이 브라우저에서 알림이 차단돼 있어요. 브라우저 설정에서 허용한 뒤 다시 시도해 주세요.',
+        error:'상태를 확인하지 못했어요. 연결을 확인해 주세요.',
+      };
+      return <div className="space-y-3">
+        <p className="text-xs leading-5 text-muted">학습 일정이 시작되기 10분 전에 알려 드려요. 알림은 이 기기에서만 켜지고, 기기마다 따로 설정해요.</p>
+        {notes[state]&&<p role="status" className="text-xs leading-5 text-amber-900 rounded-lg bg-amber-50 border border-amber-200 p-3">{notes[state]}</p>}
+        {state==='off'&&<Button primary className="w-full" disabled={busy} onClick={turnOn}>이 기기에서 알림 켜기</Button>}
+        {state==='on'&&<><p className="text-xs text-emerald-800">이 기기에서 알림이 켜져 있어요.</p><Button className="w-full" disabled={busy} onClick={sendTest}>테스트 알림 보내기</Button><Button className="w-full" disabled={busy} onClick={turnOff}>이 기기에서 알림 끄기</Button></>}
+        {msg&&<p role="status" className="text-xs leading-5 text-muted">{msg}</p>}
+        <p className="text-[11px] leading-5 text-muted">알림 내용은 암호화되어 브라우저 제조사의 푸시 서비스(Google, Apple, Mozilla, Microsoft)를 거쳐 전달돼요. 자세한 내용은 <a className="underline" href="/privacy.html">개인정보 처리방침</a>을 확인하세요.</p>
       </div>;
     }
 
@@ -1020,7 +1078,7 @@ import './styles.css';
           <Button primary className="w-full mt-4" onClick={()=>mutate(d=>{if(!d.closed.includes(today))d.closed.push(today);},'오늘의 마감을 기록했어요. 미기록 학습은 그대로 보존했어요.')}>하루 마감 기록</Button>
         </Modal>;
         if(modal.type==='policies')return <Modal {...shared} wide title="확정 정책 및 저장 안내" description="커리큘럼 루틴 v2.1 · 16개 구현 기준">
-          <div className="rounded-lg bg-[#f5f1fc] text-[#65469e] text-xs leading-6 p-4 mb-5">학습 데이터는 계정별로 서버(PostgreSQL)에 저장되고 여러 기기에서 함께 봅니다. 변경은 서버 버전(revision)을 확인해 저장하며, 다른 기기에서 먼저 바뀌면 충돌을 알려 드립니다. 푸시 알림과 AI 코치는 아직 연결되지 않았습니다.</div>
+          <div className="rounded-lg bg-[#f5f1fc] text-[#65469e] text-xs leading-6 p-4 mb-5">학습 데이터는 계정별로 서버(PostgreSQL)에 저장되고 여러 기기에서 함께 봅니다. 변경은 서버 버전(revision)을 확인해 저장하며, 다른 기기에서 먼저 바뀌면 충돌을 알려 드립니다. 일정 시작 전 푸시 알림은 알림 메뉴에서 기기별로 켤 수 있습니다. AI 코치는 아직 연결되지 않았습니다.</div>
           <ol className="divide-y divide-line">{POLICIES.map(([title,text],i)=><li key={title} className="py-3"><h3 className="text-xs font-semibold">{i+1}. {title}</h3><p className="text-xs text-muted leading-6 mt-1">{text}</p></li>)}</ol>
         </Modal>;
         if(modal.type==='backup')return <Modal {...shared} title="내 학습 데이터 관리" description="학습 데이터는 계정별로 서버에 저장되고, 이 브라우저에는 사본이 남아요. 중요한 기록은 정기적으로 백업하세요.">
@@ -1036,6 +1094,7 @@ import './styles.css';
         if(modal.type==='logout')return <Modal {...shared} title="저장되지 않은 변경이 있어요" description="지금 로그아웃하면 서버에 저장되지 않은 변경이 이 기기에서 지워지고 되돌릴 수 없어요.">
           <div className="space-y-3"><Button className="w-full" icon={Download} onClick={exportUnsynced}>먼저 백업 파일로 내보내기</Button><div className="flex gap-3"><Button className="flex-1" onClick={close}>취소</Button><Button className="flex-1 !text-red-700" onClick={()=>logout(modal.everywhere)}>그래도 로그아웃</Button></div></div>
         </Modal>;
+        if(modal.type==='notifications')return <Modal {...shared} title="알림" description="일정이 시작되기 전에 이 기기로 알려 드려요."><PushSettings/></Modal>;
         if(modal.type==='security')return <Modal {...shared} title="보안 · 로그인 기기" description="로그인된 기기를 확인하고, 필요하면 로그아웃하거나 비밀번호를 바꿀 수 있어요."><SecurityPanel onLogoutAll={()=>requestLogout(true)}/></Modal>;
         if(modal.type==='deleteAccount')return <Modal {...shared} title="계정을 삭제할까요?" description="계정과 모든 학습 데이터가 영구 삭제되며 되돌릴 수 없어요."><DeleteAccountForm/></Modal>;
         if(modal.type==='reset')return <Modal {...shared} title="모든 학습 데이터를 지울까요?" description="커리큘럼, 학습, 일정, 기록, 세이브가 모두 삭제됩니다. 직전 상태는 되돌리기로 복구할 수 있어요.">
@@ -1109,7 +1168,7 @@ import './styles.css';
 
             <footer className="mt-6 flex flex-wrap gap-2 justify-between text-[10px] text-muted">
               <span>오늘의 작은 실천이 내일의 실력이 됩니다.</span><button type="button" className="hover:text-brand flex items-center gap-1" onClick={()=>setModal({type:'policies'})}><Lock className="w-2.5 h-2.5" aria-hidden="true"/>서버 저장 · v3</button>
-              <button type="button" className="hover:text-brand" onClick={()=>requestLogout()}>로그아웃</button><button type="button" className="hover:text-brand" onClick={()=>setModal({type:'security'})}>보안·기기</button><a href="/privacy.html" className="hover:text-brand">개인정보 처리방침</a><button type="button" className="hover:text-red-700" onClick={()=>setModal({type:'deleteAccount'})}>계정 삭제</button>
+              <button type="button" className="hover:text-brand" onClick={()=>requestLogout()}>로그아웃</button><button type="button" className="hover:text-brand" onClick={()=>setModal({type:'notifications'})}>알림</button><button type="button" className="hover:text-brand" onClick={()=>setModal({type:'security'})}>보안·기기</button><a href="/privacy.html" className="hover:text-brand">개인정보 처리방침</a><button type="button" className="hover:text-red-700" onClick={()=>setModal({type:'deleteAccount'})}>계정 삭제</button>
             </footer>
           </div>
         </main>
@@ -1121,5 +1180,5 @@ import './styles.css';
     if(import.meta.env.PROD&&'serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js');
     if (!import.meta.env.VITEST) createRoot(document.getElementById('root')).render(<App/>);
 
-    export { App };
+    export { App, PushSettings };
   

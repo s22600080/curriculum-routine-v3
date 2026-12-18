@@ -31,7 +31,9 @@
 - JSON 백업·복원, 로그인 기기 확인 및 로그아웃
 - PWA 서비스 워커로 정적 화면과 빌드 자산 캐시
 
-푸시 알림, AI 코치, 이메일 인증·비밀번호 재설정은 구현되지 않았습니다. 상세한 구현 상태와 제한은 `docs/MIGRATION_PLAN.md`, `docs/API_TRANSITION.md`를 참고하세요.
+- 일정 시작 전 푸시 알림 (코드 구현, **배포 검증 전**: VAPID 키와 주기 실행기가 필요합니다. `docs/PUSH_NOTIFICATIONS.md`)
+
+AI 코치, 이메일 인증·비밀번호 재설정은 구현되지 않았습니다. 상세한 구현 상태와 제한은 `docs/MIGRATION_PLAN.md`, `docs/API_TRANSITION.md`를 참고하세요.
 
 ## 기술 구성
 
