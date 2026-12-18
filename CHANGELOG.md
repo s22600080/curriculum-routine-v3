@@ -10,11 +10,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `push_subscriptions` and `push_sent` tables (additive schema change; rollback statements are in `backend/schema.sql`).
 - `scripts/generate_vapid_keys.py` and `docs/PUSH_NOTIFICATIONS.md`.
 - Tests: 37 PostgreSQL-backed push tests (including the real VAPID signing and payload encryption path) and 12 frontend tests (settings dialog and service-worker handlers).
+- `scripts/backup_restore_drill.sh` and `docs/BACKUP_RESTORE.md`: dump the database, restore it into an empty scratch database, and compare row counts and the ledger triggers. Verified locally only; not yet run against production.
+- `docs/MOBILE_TEST_CHECKLIST.md`: real-device checklist for sign-in, offline revisit, multi-device conflict, and layout. Not yet run.
+- Email verification and password reset. Users can register an email in the security panel (or at sign-up), confirm it with a one-time link, and reset a forgotten password from the login screen. Mail is sent through Resend (`RESEND_API_KEY`, `MAIL_FROM`, `APP_BASE_URL`). Not yet verified against the deployed service.
+- `users.email`, `users.email_verified_at`, a partial unique index for verified addresses, and the `email_tokens` table (additive schema change; rollback statements are in `backend/schema.sql`).
+- Tests: 20 PostgreSQL-backed API tests, 4 mailer unit tests, and 8 frontend tests for the new flows.
+- AI coach (opt-in). A user who consents can ask for advice; the server builds a numbers-only summary of the last 14 days and the next 7 days, shows it for preview, and sends it to the Anthropic API only after the user confirms. Names are excluded unless the user turns them on. Questions and answers are not stored; only the consent record and usage timestamps are. Limits: 5 per user and 300 overall per 24 hours. Needs `ANTHROPIC_API_KEY`. Not yet verified against the real API or deployed service.
+- `ai_consents` and `ai_usage` tables (additive schema change; rollback statements are in `backend/schema.sql`) and `docs/AI_COACH.md`.
+- Tests: 32 PostgreSQL-backed API and summary tests and 7 frontend tests.
 
 ### Security
 - Subscription endpoints are restricted to HTTPS URLs on known push services so the server cannot be pointed at internal addresses.
+- Reset links are single-use, expire after 30 minutes, are stored as SHA-256 hashes, and travel in the URL fragment. A completed reset signs the account out of every device.
 
 ### Changed
+- The privacy policy no longer says learning data is never sent to an external AI service. It now describes exactly what the opt-in coach sends, to whom, and how consent is withdrawn. The in-app policy note and README were updated to match. **The policy text needs review and a new effective date before this ships.**
+- Mobile layout: touch targets are at least 44px on touch devices (visible size unchanged on desktop), inputs use 16px text so iOS no longer zooms on focus, small 9–11px labels are 11–12px below the `lg` breakpoint, dialogs open as bottom sheets on phones, and the footer links are a separate tappable row. The page respects notch/home-bar safe areas (`viewport-fit=cover`).
+- Added PNG app icons (192, 512, maskable, apple-touch-icon) so Android/iOS home-screen installs get a proper icon.
 - The frontend is now built with Vite (React 18, Tailwind CSS 4, lucide-react). The browser no longer downloads Babel, Tailwind, or React from a CDN, and JSX is no longer compiled at runtime. First-party JS is about 251 KB (77 KB gzip); CSS is about 28 KB (6.4 KB gzip).
 - The service worker precaches the generated bundle and is regenerated on every build.
 - The privacy policy now describes actual retention (login failures up to 60 minutes), deletion scope, hosting/processing, contact, and the under-14 policy.

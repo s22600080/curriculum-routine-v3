@@ -10,7 +10,7 @@ function appServiceWorker() {
     apply: "build",
     generateBundle(_options, bundle) {
       const assets = Object.keys(bundle).filter((file) =>
-        /^(index\.html|privacy\.html|manifest\.webmanifest|icon\.svg|assets\/.+\.(js|css))$/.test(file),
+        /^(index\.html|privacy\.html|manifest\.webmanifest|icon\.svg|icon-.+\.png|apple-touch-icon\.png|assets\/.+\.(js|css))$/.test(file),
       );
       const revision = createHash("sha256").update(assets.join("\n")).digest("hex").slice(0, 10);
       const template = readFileSync(new URL("./build/sw-template.js", import.meta.url), "utf8");

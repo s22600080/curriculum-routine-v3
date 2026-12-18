@@ -123,3 +123,28 @@ input[type="checkbox"] {
     scroll-behavior: auto !important;
   }
 }
+
+/* 노치·홈 막대가 있는 기기에서 내용이 가려지지 않게 한다 (viewport-fit=cover와 함께 동작) */
+body {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+/* 터치 기기: iOS Safari는 16px 미만 입력칸에 포커스하면 화면을 확대해 버린다. 입력칸과 선택 상자를 키운다. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+    min-height: 44px;
+  }
+
+  textarea {
+    min-height: 0;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    width: 20px;
+    height: 20px;
+  }
+}
