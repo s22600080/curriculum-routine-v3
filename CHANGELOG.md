@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- `scripts/backup_restore_drill.sh` and `docs/BACKUP_RESTORE.md`: dump the database, restore it into an empty scratch database, and compare row counts and the ledger triggers. Verified locally only; not yet run against production.
+- `docs/MOBILE_TEST_CHECKLIST.md`: real-device checklist for sign-in, offline revisit, multi-device conflict, and layout. Not yet run.
+
 ### Changed
 - The frontend is now built with Vite (React 18, Tailwind CSS 4, lucide-react). The browser no longer downloads Babel, Tailwind, or React from a CDN, and JSX is no longer compiled at runtime. First-party JS is about 251 KB (77 KB gzip); CSS is about 28 KB (6.4 KB gzip).
 - The service worker precaches the generated bundle and is regenerated on every build.
