@@ -31,7 +31,9 @@
 - JSON 백업·복원, 로그인 기기 확인 및 로그아웃
 - PWA 서비스 워커로 정적 화면과 빌드 자산 캐시
 
-푸시 알림, AI 코치, 이메일 인증·비밀번호 재설정은 구현되지 않았습니다. 상세한 구현 상태와 제한은 `docs/MIGRATION_PLAN.md`, `docs/API_TRANSITION.md`를 참고하세요.
+- AI 코치 (코드 구현, **배포 검증 전**: 동의한 사용자가 직접 요청할 때만 숫자 요약을 보냅니다. `docs/AI_COACH.md`)
+
+푸시 알림, 이메일 인증·비밀번호 재설정은 구현되지 않았습니다. 상세한 구현 상태와 제한은 `docs/MIGRATION_PLAN.md`, `docs/API_TRANSITION.md`를 참고하세요.
 
 ## 기술 구성
 
@@ -43,7 +45,7 @@
 | 배포 | Vercel 정적 자산 + Python Functions |
 | 검증 | Vitest 프런트 테스트, PostgreSQL 왕복 테스트, GitHub Actions |
 
-브라우저 런타임에서 JSX를 변환하거나 UI 프레임워크를 CDN에서 내려받지 않습니다. React, 아이콘, CSS는 빌드 산출물로 묶습니다. API 요청과 로그인 데이터는 외부 AI 서비스로 보내지 않습니다.
+브라우저 런타임에서 JSX를 변환하거나 UI 프레임워크를 CDN에서 내려받지 않습니다. React, 아이콘, CSS는 빌드 산출물로 묶습니다. 로그인 데이터와 계정 정보는 외부 AI 서비스로 보내지 않습니다. 학습 요약은 AI 코치에 동의한 사용자가 직접 요청할 때만 전송합니다(`docs/AI_COACH.md`).
 
 ## 로컬 개발
 

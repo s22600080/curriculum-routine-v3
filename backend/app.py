@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
 from psycopg.types.json import Json
 
+import coach
 import relational as R
 from pydantic import BaseModel, Field
 
@@ -554,6 +555,9 @@ def put_state(
                     (user_id, idempotency_key, Json(response), fingerprint),
                 )
     return response
+
+app.include_router(coach.build_router(connect, current_user_id, ensure_migrated, R.load_document))
+
 
 @app.get("/health")
 def health():
