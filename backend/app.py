@@ -503,6 +503,9 @@ def put_state(
     fingerprint = request_fingerprint(base, body.data)
     with connect() as conn:
         with conn.transaction():
+            # 첫 저장은 잠글 행이 아직 없어서 FOR UPDATE만으로는 동시 요청을 못 막는다(기본키 중복 500).
+            # 같은 사용자의 저장을 한 줄로 세워서 뒤 요청이 정상적인 409(다른 기기에서 먼저 바뀜)로 끝나게 한다.
+            conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", ("put_state:" + str(user_id),))
             if idempotency_key:
                 done = conn.execute(
                     "SELECT response, request_hash FROM idempotency_keys WHERE user_id = %s AND idem_key = %s",
