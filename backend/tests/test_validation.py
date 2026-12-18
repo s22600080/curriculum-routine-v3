@@ -72,3 +72,11 @@ def test_fingerprint_changes_with_content_or_base_revision():
     changed["save"] = 51
     assert api.request_fingerprint(1, data) != api.request_fingerprint(1, changed)
     assert api.request_fingerprint(1, data) != api.request_fingerprint(2, data)
+
+
+def test_verify_password_treats_missing_hash_as_failure_not_crash():
+    # 운영에서 password_hash가 비어 있는 계정이 로그인하다 500이 난 사례의 회귀 테스트
+    assert api.verify_password("anything", None) is False
+    assert api.verify_password("anything", "") is False
+    assert api.verify_password("anything", "not-a-known-format") is False
+    assert api.verify_password("right-pass-123", api.hash_password("right-pass-123")) is True

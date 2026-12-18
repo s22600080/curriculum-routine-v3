@@ -108,7 +108,10 @@ def hash_password(password: str) -> str:
     return hasher.hash(password)
 
 
-def verify_password(password: str, stored: str) -> bool:
+def verify_password(password: str, stored: Optional[str]) -> bool:
+    # 저장된 해시가 비어 있는 계정(옛 데이터 등)이 500이 아니라 일반 로그인 실패로 처리되게 한다.
+    if not isinstance(stored, str) or not stored:
+        return False
     if stored.startswith("$argon2"):
         try:
             return hasher.verify(stored, password)
