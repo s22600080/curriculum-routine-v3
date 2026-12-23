@@ -63,13 +63,15 @@ SCHEMA_SQL = SCHEMA_PATH.read_text(encoding="utf-8")
 
 def connect():
     global _schema_ready
-    conn = psycopg.connect(DATABASE_URL, row_factory=dict_row)
+    conn = psycopg.connect(DATABASE_URL, row_factory=dict_row, prepare_threshold=None)
     if not _schema_ready:
         with conn.transaction():
             conn.execute("SELECT pg_advisory_xact_lock(424242)")
+            conn.execute("SET LOCAL search_path TO public")
             conn.execute(SCHEMA_SQL)
             R.ensure_cr_schema(conn)
         _schema_ready = True
+    conn.execute("SET LOCAL search_path TO public")
     return conn
 
 
@@ -301,7 +303,7 @@ def login(body: Credentials, request: Request):
             if pair_failures >= LOGIN_FAILURE_LIMIT or ip_failures >= LOGIN_IP_FAILURE_LIMIT:
                 raise HTTPException(status_code=429, detail=f"로그인 실패가 많아요. {LOGIN_WINDOW_MINUTES}분 뒤 다시 시도해 주세요.")
             user = conn.execute(
-                "SELECT user_id, password_hash FROM users WHERE username = %s", (username,)
+                "SELECT user_id, password_hash FROM public.users WHERE username = %s", (username,)
             ).fetchone()
             valid = verify_password(body.password, user["password_hash"] if user else _DUMMY_HASH) and bool(user)
             if not valid:
@@ -365,7 +367,7 @@ def change_password(body: PasswordChange, authorization: Optional[str] = Header(
     current = token_hash(authorization[7:])
     with connect() as conn:
         with conn.transaction():
-            user = conn.execute("SELECT password_hash FROM users WHERE user_id = %s", (user_id,)).fetchone()
+            user = conn.execute("SELECT password_hash FROM public.users WHERE user_id = %s", (user_id,)).fetchone()
             if not user or not verify_password(body.current_password, user["password_hash"]):
                 raise HTTPException(status_code=401, detail="현재 비밀번호가 맞지 않아요.")
             conn.execute("UPDATE users SET password_hash = %s WHERE user_id = %s", (hash_password(body.new_password), user_id))
@@ -377,7 +379,7 @@ def change_password(body: PasswordChange, authorization: Optional[str] = Header(
 def delete_account(body: PasswordConfirm, user_id=Depends(current_user_id)):
     with connect() as conn:
         with conn.transaction():
-            user = conn.execute("SELECT username, password_hash FROM users WHERE user_id = %s", (user_id,)).fetchone()
+            user = conn.execute("SELECT username, password_hash FROM public.users WHERE user_id = %s", (user_id,)).fetchone()
             if not user or not verify_password(body.password, user["password_hash"]):
                 raise HTTPException(status_code=401, detail="비밀번호가 맞지 않아요.")
             conn.execute("DELETE FROM login_attempts WHERE username = %s", (user["username"],))
@@ -434,7 +436,7 @@ def rule_violations(d: dict) -> set:
             v.add(f"duplicate:{key}")
     used = {}
     for s in d["slots"]:
-        if s["status"] == "CANCELLED":
+        if s["status"] == "CANCELLED" or s.get("kind") == "review":
             continue
         amount = s["dur"] if s["status"] == "PLANNED" else (s.get("actual") or 0)
         used[s["task"]] = used.get(s["task"], 0) + amount
@@ -470,7 +472,8 @@ def rule_violations(d: dict) -> set:
 
 
 def transition_violation(new: dict, old: Optional[dict]) -> Optional[str]:
-    added = rule_violations(new) - (rule_violations(old) if old else set())
+    base = {**old, "mode": new.get("mode"), "settings": new["settings"], "rest": new.get("rest")} if old else None
+    added = rule_violations(new) - (rule_violations(base) if base else set())
     if added:
         return "배치 규칙에 어긋나는 변경이에요: " + ", ".join(sorted(added)[:3])
     return None
