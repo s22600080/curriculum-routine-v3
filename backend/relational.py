@@ -32,9 +32,9 @@ def ensure_cr_schema(conn):
     exists = conn.execute("SELECT 1 FROM information_schema.schemata WHERE schema_name = 'cr'").fetchone()
     if not exists:
         conn.execute("CREATE SCHEMA cr")
-        conn.execute("SET search_path TO cr, public")
+        conn.execute("SET LOCAL search_path TO cr, public")
         conn.execute(SPEC_DDL_PATH.read_text(encoding="utf-8"))
-        conn.execute("SET search_path TO public")
+        conn.execute("SET LOCAL search_path TO public")
     conn.execute(EXTRAS_SQL)
 
 
@@ -73,7 +73,7 @@ def _minutes_to_time(m):
 def _used_minutes(doc):
     used = {}
     for s in doc["slots"]:
-        if s["status"] == "CANCELLED":
+        if s["status"] == "CANCELLED" or s.get("kind") == "review":
             continue
         amount = s["dur"] if s["status"] == "PLANNED" else (s.get("actual") or 0)
         used[s["task"]] = used.get(s["task"], 0) + amount
@@ -92,7 +92,7 @@ def _ledger_type(label, amount):
 
 # ───────── write ─────────
 def save_document(conn, uid, doc):
-    conn.execute("SET search_path TO cr, public")
+    conn.execute("SET LOCAL search_path TO cr, public")
     epoch = _state(conn, uid, "epoch", 1)
     ledger_rows = _map(conn, uid, "ledger")
     current = {cid.split(":", 1)[1] for cid, r in ledger_rows.items() if r["data"]["epoch"] == epoch}
@@ -404,7 +404,7 @@ def _save_ledger(conn, uid, doc, epoch, current):
 
 # ───────── read ─────────
 def load_document(conn, uid, revision):
-    conn.execute("SET search_path TO cr, public")
+    conn.execute("SET LOCAL search_path TO cr, public")
     epoch = _state(conn, uid, "epoch", 1)
     cur_rows = conn.execute(
         "SELECT m.client_id, m.data, c.name, c.target_end_date FROM cr.curricula c "
