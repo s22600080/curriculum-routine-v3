@@ -1,0 +1,185 @@
+// 커리큘럼을 하루 단위 루틴으로 나누는 계산. 화면과 떨어져 있어 테스트로 바로 확인할 수 있다.
+export const MIN_BLOCK = 10;
+const MIN_HORIZON = 60;
+const MAX_HORIZON = 365;
+
+const pad = n => String(n).padStart(2,'0');
+export const dateKey = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+export const serviceToday = () => { const d=new Date(); d.setHours(d.getHours()-4); return dateKey(d); };
+export const addDays = (s,n) => { const d=new Date(s+'T12:00:00'); d.setDate(d.getDate()+n); return dateKey(d); };
+export const dayIndex = s => new Date(s+'T12:00:00').getDay();
+export const uid = () => crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36)+Math.random().toString(36).slice(2);
+export const clone = value => JSON.parse(JSON.stringify(value));
+const daysBetween = (a,b) => Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/86400000);
+
+export function remaining(data,taskId) {
+  const task=data.tasks.find(t=>t.id===taskId);
+  if(!task)return 0;
+  const used=data.slots.filter(s=>s.task===taskId&&s.kind==='study'&&s.status!=='CANCELLED')
+    .reduce((sum,s)=>sum+(s.status==='PLANNED'?s.dur:s.actual||0),0);
+  return Math.max(0,task.total-used);
+}
+export function capacity(data,day) {
+  if(data.rest[day])return 0;
+  if(data.mode==='recovery'||(data.mode==='low'&&day===serviceToday()))return 30;
+  return data.settings.days[dayIndex(day)] || ([0,6].includes(dayIndex(day))?data.settings.weekend:data.settings.cap);
+}
+export function fixedFor(data,day){
+  const index=dayIndex(day),prev=dayIndex(addDays(day,-1)),out=[];
+  data.fixed.forEach(f=>{
+    if(f.days.includes(index))out.push({...f,end:f.end<=f.start?1440:f.end});
+    if(f.end<=f.start&&f.days.includes(prev))out.push({...f,start:0});
+  });
+  return out;
+}
+export function currentMinute(day) {
+  const now=new Date();
+  if(day!==serviceToday())return 0;
+  return now.getHours()<4?1440:now.getHours()*60+now.getMinutes();
+}
+// 가장 늦은 목표일까지는 살펴본다. 60일로 고정하면 긴 계획의 뒷부분이 통째로 빠진다.
+function horizon(data,begin){
+  const last=data.curricula.reduce((m,c)=>c.archived||c.end<m?m:c.end,begin);
+  return Math.min(MAX_HORIZON,Math.max(MIN_HORIZON,daysBetween(begin,last)+30));
+}
+// 한 번에 할 분량. 10분이 안 되는 자투리가 남으면 배치할 수 없으므로 앞 조각에 붙이거나 미리 덜어 둔다.
+export function blockSize(left,want,limit=want){
+  let size=Math.min(left,want,limit);
+  const rest=left-size;
+  if(rest>0&&rest<MIN_BLOCK){
+    if(left<=limit)size=left;
+    else if(size-MIN_BLOCK>=MIN_BLOCK)size-=MIN_BLOCK;
+  }
+  return size;
+}
+export function place(data,taskId,duration,from,options={}) {
+  const today=serviceToday(),task=data.tasks.find(t=>t.id===taskId);
+  if(!task)return null;
+  const {left,after,...extra}=options;
+  const begin=from<today?today:from;
+  let predecessorEnd=after||null;
+  if(task.pre&&!extra.kind){
+    if(remaining(data,task.pre)>=MIN_BLOCK)return null;
+    data.slots.filter(s=>s.task===task.pre&&s.kind==='study'&&s.status!=='CANCELLED'&&s.status!=='MISSED').forEach(s=>{
+      if(!predecessorEnd||s.day>predecessorEnd.day||(s.day===predecessorEnd.day&&s.start+s.dur>predecessorEnd.end))
+        predecessorEnd={day:s.day,end:s.start+s.dur+data.settings.break};
+    });
+  }
+  const span=horizon(data,begin);
+  const byDay=new Map();
+  data.slots.forEach(s=>{if(s.status!=='CANCELLED'&&s.status!=='MISSED'){const l=byDay.get(s.day);if(l)l.push(s);else byDay.set(s.day,[s]);}});
+  for(let offset=0;offset<span;offset++){
+    const day=addDays(begin,offset);
+    if(predecessorEnd&&day<predecessorEnd.day)continue;
+    const cap=capacity(data,day);
+    if(cap===0)continue;
+    const active=byDay.get(day)||[];
+    const load=active.reduce((a,s)=>a+s.dur,0);
+    const allowance=cap+(extra.kind==='review'?30:0);
+    // 하루 상한이나 공부 가능 시간이 한 번 분량보다 짧으면 그날에 맞게 줄인다.
+    const dayLimit=Math.min(allowance,data.settings.end-data.settings.start);
+    let size=duration;
+    if(size>dayLimit)size=left===undefined?dayLimit:blockSize(left,dayLimit);
+    if(left!==undefined&&left-size>0&&left-size<MIN_BLOCK)continue;
+    if(size<MIN_BLOCK||load+size>allowance)continue;
+    const blocks=[
+      ...fixedFor(data,day).map(f=>({start:f.start,end:f.end})),
+      ...active.map(s=>({start:s.start-data.settings.break,end:s.start+s.dur+data.settings.break}))
+    ].sort((a,b)=>a.start-b.start);
+    let start=Math.ceil(Math.max(data.settings.start,currentMinute(day)+5,predecessorEnd&&day===predecessorEnd.day?predecessorEnd.end:0)/5)*5;
+    for(const b of blocks){
+      if(b.end<=start)continue;
+      if(start+size<=b.start)break;
+      start=Math.ceil(b.end/5)*5;
+    }
+    if(start+size<=data.settings.end){
+      const slot={id:uid(),task:taskId,day,start,dur:size,kind:'study',status:'PLANNED',actual:0,pinned:false,...extra};
+      data.slots.push(slot);
+      return slot;
+    }
+  }
+  return null;
+}
+// 한 조각을 놓는다. 고정 일정 사이 빈틈이 짧아 못 놓으면 더 짧게 나눠 다시 찾는다.
+function placeNext(data,task,from,after){
+  const left=remaining(data,task.id);
+  if(left<MIN_BLOCK)return null;
+  const max=Math.max(MIN_BLOCK,data.settings.max);
+  const first=blockSize(left,Math.min(task.chunk,max),max);
+  const slot=place(data,task.id,first,from,{left,after});
+  if(slot)return slot;
+  for(const size of [40,30,25,20,15,10]){
+    if(size>=first)continue;
+    const tried=place(data,task.id,blockSize(left,size),from,{left,after});
+    if(tried)return tried;
+  }
+  return null;
+}
+export function placeAll(data,taskId,from){
+  const task=data.tasks.find(t=>t.id===taskId);
+  if(task)while(placeNext(data,task,from));
+}
+const keepSlot = (data,today) => s => !(s.kind==='study'&&s.status==='PLANNED'&&!s.pinned&&data.session?.slotId!==s.id&&(s.day>today||(s.day===today&&s.start>currentMinute(today))));
+
+// 같은 커리큘럼의 앞 단원이 끝나는 때. 빈틈을 채우다 3단원이 1단원보다 먼저 나오는 일을 막는다.
+function earlierEnd(data,queue,index){
+  const ids=new Set(queue.slice(0,index).map(t=>t.id));
+  let end=null;
+  data.slots.forEach(s=>{
+    if(!ids.has(s.task)||s.kind!=='study'||s.status!=='PLANNED'||s.pinned)return;
+    const at=s.start+s.dur+data.settings.break;
+    if(!end||s.day>end.day||(s.day===end.day&&at>end.end))end={day:s.day,end:at};
+  });
+  return end;
+}
+// urgentFirst: 목표일이 가까운 커리큘럼부터 채운다. 아니면 커리큘럼을 번갈아 배치한다. 단원은 늘 앞에서부터 나간다.
+function arrange(original,urgentFirst,inOrder){
+  const data=clone(original),today=serviceToday();
+  data.slots=data.slots.filter(keepSlot(data,today));
+  const queues=data.curricula.filter(c=>!c.archived).sort((a,b)=>a.end.localeCompare(b.end))
+    .map(c=>data.tasks.filter(t=>t.cur===c.id&&!t.archived).sort((a,b)=>a.position-b.position));
+  const step=queue=>{
+    for(const [i,task] of queue.entries())if(remaining(data,task.id)>=MIN_BLOCK&&placeNext(data,task,today,inOrder?earlierEnd(data,queue,i):null))return true;
+    return false;
+  };
+  for(let changed=true;changed;){
+    changed=false;
+    for(const queue of queues){
+      if(!step(queue))continue;
+      changed=true;
+      if(urgentFirst)break;
+    }
+  }
+  return data;
+}
+export function calculatePlan(original){
+  const late=data=>data.curricula.reduce((sum,c)=>sum+deadlineReport(data,c.id).late,0);
+  let best=null,least=Infinity;
+  // 보기 좋은 순서부터 시도하고, 목표일을 넘길 때만 더 빡빡한 방식을 쓴다.
+  for(const [urgentFirst,inOrder] of [[false,true],[true,true],[true,false]]){
+    const plan=arrange(original,urgentFirst,inOrder),amount=late(plan);
+    if(amount<least){best=plan;least=amount;}
+    if(!amount)break;
+  }
+  return best;
+}
+// 목표일 안에 못 끝내는 분량. late = 목표일 뒤로 밀린 분 + 아예 자리를 못 찾은 분
+export function deadlineReport(data,curId){
+  const course=data.curricula.find(c=>c.id===curId);
+  const empty={late:0,after:0,unplaced:0,extraPerDay:0};
+  if(!course||course.archived)return empty;
+  const tasks=data.tasks.filter(t=>t.cur===curId&&!t.archived),ids=new Set(tasks.map(t=>t.id));
+  const after=data.slots.filter(s=>ids.has(s.task)&&s.kind==='study'&&s.status==='PLANNED'&&s.day>course.end).reduce((a,s)=>a+s.dur,0);
+  const unplaced=tasks.reduce((a,t)=>a+remaining(data,t.id),0),late=after+unplaced;
+  const daysLeft=Math.max(1,daysBetween(serviceToday(),course.end)+1);
+  return {late,after,unplaced,extraPerDay:Math.ceil(late/daysLeft/5)*5};
+}
+// "1장 함수 90분" 처럼 줄마다 적은 단원을 읽는다. 시간이 없으면 기본 시간을 쓴다.
+export function parseUnits(text,fallback){
+  return String(text||'').split(/\r?\n/).map(line=>line.replace(/^\s*(?:[-*•·]|\d+[.)](?=\s))\s*/,'').trim()).filter(Boolean).map(line=>{
+    const m=line.match(/^(.*?)[\s,|:(]+(?:(\d+(?:\.\d+)?)\s*시간)?\s*(?:(\d+)\s*분)?\s*\)?$/);
+    const total=m&&(m[2]||m[3])?Math.round((+(m[2]||0)*60+ +(m[3]||0))/5)*5:0;
+    const title=(total?m[1]:line).trim().slice(0,60);
+    return {title,total:Math.min(3000,Math.max(MIN_BLOCK,total||fallback))};
+  }).filter(u=>u.title);
+}

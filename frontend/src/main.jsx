@@ -8,6 +8,7 @@ import {
   AlertCircle, Sun, User, Minus, List, Edit,
 } from 'lucide-react';
 import { currentSubscription, disablePush, enablePush, pushSupported } from './push.js';
+import { addDays, blockSize, calculatePlan, capacity, clone, currentMinute, dateKey, dayIndex, deadlineReport, fixedFor, parseUnits, place, placeAll, remaining, serviceToday, uid } from './planner.js';
 import './styles.css';
 
 
@@ -28,16 +29,10 @@ import './styles.css';
     const DAY_NAMES = ['일','월','화','수','목','금','토'];
     const nf = n => new Intl.NumberFormat('ko-KR').format(n);
     const pad = n => String(n).padStart(2,'0');
-    const dateKey = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-    const serviceToday = () => { const d=new Date(); d.setHours(d.getHours()-4); return dateKey(d); };
-    const addDays = (s,n) => { const d=new Date(s+'T12:00:00'); d.setDate(d.getDate()+n); return dateKey(d); };
     const weekStart = s => addDays(s,-((new Date(s+'T12:00:00').getDay()+6)%7));
-    const dayIndex = s => new Date(s+'T12:00:00').getDay();
     const shortDate = s => new Intl.DateTimeFormat('ko-KR',{month:'long',day:'numeric'}).format(new Date(s+'T12:00:00'));
     const hm = n => `${pad(Math.floor(n/60))}:${pad(n%60)}`;
     const minutes = s => { const [h,m]=s.split(':').map(Number); return h*60+m; };
-    const uid = () => crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36)+Math.random().toString(36).slice(2);
-    const clone = value => JSON.parse(JSON.stringify(value));
     const COLORS = [
       {color:'#7958cc',bg:'#f0eafb',text:'#60419f'},
       {color:'#4d83bd',bg:'#eaf2fb',text:'#326595'},
@@ -76,88 +71,6 @@ import './styles.css';
         settings:{cap:120,weekend:90,start:540,end:1320,break:10,max:50,days:[0,0,0,0,0,0,0]},
         fixed:[],rest:{},session:null,closed:[],ledger:[]
       };
-    }
-    function remaining(data,taskId) {
-      const task=data.tasks.find(t=>t.id===taskId);
-      if(!task)return 0;
-      const used=data.slots.filter(s=>s.task===taskId&&s.kind==='study'&&s.status!=='CANCELLED')
-        .reduce((sum,s)=>sum+(s.status==='PLANNED'?s.dur:s.actual||0),0);
-      return Math.max(0,task.total-used);
-    }
-    function capacity(data,day) {
-      if(data.rest[day])return 0;
-      if(data.mode==='recovery'||(data.mode==='low'&&day===serviceToday()))return 30;
-      return data.settings.days[dayIndex(day)] || ([0,6].includes(dayIndex(day))?data.settings.weekend:data.settings.cap);
-    }
-    function fixedFor(data,day){
-      const index=dayIndex(day),prev=dayIndex(addDays(day,-1)),out=[];
-      data.fixed.forEach(f=>{
-        if(f.days.includes(index))out.push({...f,end:f.end<=f.start?1440:f.end});
-        if(f.end<=f.start&&f.days.includes(prev))out.push({...f,start:0});
-      });
-      return out;
-    }
-    function currentMinute(day) {
-      const now=new Date();
-      if(day!==serviceToday())return 0;
-      return now.getHours()<4?1440:now.getHours()*60+now.getMinutes();
-    }
-    function place(data,taskId,duration,from,options={}) {
-      const today=serviceToday(),task=data.tasks.find(t=>t.id===taskId);
-      if(!task)return null;
-      let begin=from<today?today:from;
-      let predecessorEnd=null;
-      if(task.pre&&!options.kind){
-        if(remaining(data,task.pre)>=10)return null;
-        const predecessors=data.slots.filter(s=>s.task===task.pre&&s.kind==='study'&&s.status!=='CANCELLED'&&s.status!=='MISSED');
-        predecessors.forEach(s=>{
-          if(!predecessorEnd||s.day>predecessorEnd.day||(s.day===predecessorEnd.day&&s.start+s.dur>predecessorEnd.end))
-            predecessorEnd={day:s.day,end:s.start+s.dur+data.settings.break};
-        });
-      }
-      for(let offset=0;offset<60;offset++){
-        const day=addDays(begin,offset);
-        if(predecessorEnd&&day<predecessorEnd.day)continue;
-        const active=data.slots.filter(s=>s.day===day&&!['CANCELLED','MISSED'].includes(s.status));
-        const load=active.reduce((a,s)=>a+s.dur,0);
-        const cap=capacity(data,day);
-        if(cap===0||load+duration>cap+(options.kind==='review'?30:0))continue;
-        const blocks=[
-          ...fixedFor(data,day).map(f=>({start:f.start,end:f.end})),
-          ...active.map(s=>({start:s.start-data.settings.break,end:s.start+s.dur+data.settings.break}))
-        ].sort((a,b)=>a.start-b.start);
-        let start=Math.ceil(Math.max(data.settings.start,currentMinute(day)+5,predecessorEnd&&day===predecessorEnd.day?predecessorEnd.end:0)/5)*5;
-        for(const b of blocks){
-          if(b.end<=start)continue;
-          if(start+duration<=b.start)break;
-          start=Math.ceil(b.end/5)*5;
-        }
-        if(start+duration<=data.settings.end){
-          const slot={id:uid(),task:taskId,day,start,dur:duration,kind:'study',status:'PLANNED',actual:0,pinned:false,...options};
-          data.slots.push(slot);
-          return slot;
-        }
-      }
-      return null;
-    }
-    function calculatePlan(original) {
-      const data=clone(original),today=serviceToday();
-      data.slots=data.slots.filter(s=>!(s.kind==='study'&&s.status==='PLANNED'&&!s.pinned&&data.session?.slotId!==s.id&&(s.day>today||(s.day===today&&s.start>currentMinute(today)))));
-      const tasks=[...data.tasks.filter(t=>!t.archived)].sort((a,b)=>{
-        const ca=data.curricula.find(c=>c.id===a.cur),cb=data.curricula.find(c=>c.id===b.cur);
-        return ca.end.localeCompare(cb.end)||a.position-b.position;
-      });
-      for(let cycle=0;cycle<200;cycle++){
-        let changed=false;
-        for(const task of tasks){
-          const left=remaining(data,task.id);
-          if(left<10)continue;
-          const duration=Math.min(left,task.chunk,data.settings.max);
-          if(place(data,task.id,duration,today))changed=true;
-        }
-        if(!changed)break;
-      }
-      return data;
     }
     const isObj = v => !!v && typeof v==='object' && !Array.isArray(v);
     const isStr = v => typeof v==='string';
@@ -542,7 +455,7 @@ import './styles.css';
           fn(next);
           next.revision=data.revision+1;
           setUndo(clone(data));setData(next);
-          if(message)notify(message);
+          if(message)notify(typeof message==='function'?message():message);
           if(!keepModal)setModal(null);
         }catch(e){notify(e.message||'변경을 적용하지 못했어요.');}
       }
@@ -564,6 +477,10 @@ import './styles.css';
       };
       const totalRemaining=data.tasks.filter(t=>!t.archived).reduce((a,t)=>a+remaining(data,t.id),0);
 
+      const lateMessage=(d,curId)=>{
+        const r=deadlineReport(d,curId);
+        return r.late?`목표일까지 ${nf(r.late)}분이 들어가지 않아요. 하루 약 ${r.extraPerDay}분을 늘리거나 목표일을 미뤄 주세요.`:'';
+      };
       function goTo(id){setView(id);setMobile(false);}
       function shiftWeek(n){const next=addDays(week,n*7);setWeek(next);setSelectedDay(next);}
       function openPreview(){
@@ -605,6 +522,15 @@ import './styles.css';
             }
           }
         },'학습 결과를 기록했어요. 남은 분량과 복습 일정도 확인해 주세요.');
+      }
+      // 며칠 쉬었다 돌아왔을 때 밀린 일정을 하나씩 누르지 않게 한 번에 정리한다.
+      function clearOverdue(){
+        const ids=new Set(pending.filter(s=>data.session?.slotId!==s.id).map(s=>s.id));
+        mutate(d=>{
+          const touched=new Set();
+          d.slots.forEach(s=>{if(ids.has(s.id)){s.status='MISSED';s.actual=0;if(s.kind==='study')touched.add(s.task);}});
+          if(touched.size)d.slots=calculatePlan(d).slots;
+        },`밀린 일정 ${ids.size}개를 정리하고 남은 분량을 다시 배치했어요.`);
       }
       function revertRecord(slotId){
         mutate(d=>{
@@ -823,8 +749,9 @@ import './styles.css';
               const tasks=data.tasks.filter(t=>t.cur===c.id&&!t.archived),total=tasks.reduce((a,t)=>a+t.total,0);
               return <section key={c.id} className="bg-white border border-line rounded-xl p-5">
                 <div className="flex items-start justify-between gap-3"><div><h2 className="flex items-center gap-2 font-semibold"><span className="w-2 h-2 rounded-full" style={{background:c.color}}/>{c.name}</h2><p className="mt-2 text-xs text-muted">목표 {shortDate(c.end)} · 총 {nf(total)}분 · 기본 단원</p></div><div className="flex"><IconButton icon={Edit} label={`${c.name} 수정`} onClick={()=>setModal({type:'curriculum',edit:c})}/><IconButton icon={Trash2} label={`${c.name} 삭제`} onClick={()=>setModal({type:'deleteCourse',id:c.id})}/></div></div>
+                {lateMessage(data,c.id)&&<p role="status" className="mt-3 flex items-start gap-2 rounded-lg bg-[#fcf1e2] p-3 text-xs leading-5 text-[#7a4c12]"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true"/>{lateMessage(data,c.id)}</p>}
                 <div className="divide-y divide-line mt-4">
-                  {tasks.map(t=><div key={t.id} className="flex items-center gap-3 py-3"><div className="w-8 h-8 rounded-lg bg-paper flex items-center justify-center text-muted"><List className="w-4 h-4" aria-hidden="true"/></div><div className="min-w-0 flex-1"><div className="text-xs font-medium">{t.title}</div><div className="mt-1 text-[10px] text-muted">총 {t.total}분 · 한 번에 {t.chunk}분 · 미배치 {remaining(data,t.id)}분{t.pre?` · 선행: ${data.tasks.find(x=>x.id===t.pre)?.title||'없음'}`:''}</div></div><IconButton icon={Calendar} label={`${t.title} 배치`} onClick={()=>mutate(d=>{const dur=Math.min(t.chunk,remaining(d,t.id));if(dur<10)throw new Error('배치할 미배치 분량이 없어요.');if(!place(d,t.id,dur,today))throw new Error('가능한 빈 시간을 찾지 못했어요.');},'다음 빈 시간에 배치했어요.')}/><IconButton icon={Edit} label={`${t.title} 수정`} onClick={()=>setModal({type:'task',edit:t})}/><IconButton icon={Trash2} label={`${t.title} 삭제`} onClick={()=>setModal({type:'deleteTask',id:t.id})}/></div>)}
+                  {tasks.map(t=><div key={t.id} className="flex items-center gap-3 py-3"><div className="w-8 h-8 rounded-lg bg-paper flex items-center justify-center text-muted"><List className="w-4 h-4" aria-hidden="true"/></div><div className="min-w-0 flex-1"><div className="text-xs font-medium">{t.title}</div><div className="mt-1 text-[10px] text-muted">총 {t.total}분 · 한 번에 {t.chunk}분 · 미배치 {remaining(data,t.id)}분{t.pre?` · 선행: ${data.tasks.find(x=>x.id===t.pre)?.title||'없음'}`:''}</div></div><IconButton icon={Calendar} label={`${t.title} 배치`} onClick={()=>mutate(d=>{const left=remaining(d,t.id),dur=blockSize(left,t.chunk);if(dur<10)throw new Error('배치할 미배치 분량이 없어요.');if(!place(d,t.id,dur,today,{left}))throw new Error('가능한 빈 시간을 찾지 못했어요.');},'다음 빈 시간에 배치했어요.')}/><IconButton icon={Edit} label={`${t.title} 수정`} onClick={()=>setModal({type:'task',edit:t})}/><IconButton icon={Trash2} label={`${t.title} 삭제`} onClick={()=>setModal({type:'deleteTask',id:t.id})}/></div>)}
                   {!tasks.length&&<p className="py-4 text-xs text-muted">학습을 추가하면 시간표에 자동으로 배치돼요.</p>}
                 </div>
                 <button type="button" className="text-xs text-brand mt-3 flex items-center gap-1 hover:underline" onClick={()=>setModal({type:'task',cur:c.id})}><Plus className="w-3.5 h-3.5" aria-hidden="true"/>학습 추가</button>
@@ -923,10 +850,18 @@ import './styles.css';
           }
           if(isFixed&&!f.getAll('days').length)return fail('고정 일정의 요일을 하나 이상 선택해 주세요.','title');
           if(isFixed&&f.get('start')===f.get('end'))return fail('시작과 종료 시간을 다르게 입력해 주세요.','end');
+          const units=isCourse&&!edit?parseUnits(f.get('units'),+f.get('unitTotal')||60):[];
+          let result='';
           mutate(d=>{
             if(isCourse){
               const item={id:edit?.id||uid(),name:title,end:f.get('end'),...(edit?{color:edit.color,bg:edit.bg,text:edit.text}:COLORS[d.curricula.length%COLORS.length])};
               if(edit)d.curricula=d.curricula.map(c=>c.id===edit.id?item:c);else d.curricula.push(item);
+              let pre='';
+              units.forEach(u=>{
+                const unit={id:uid(),title:u.title,cur:item.id,total:u.total,chunk:Math.min(30,u.total),url:'',pre:f.get('ordered')?pre:'',position:d.tasks.length};
+                d.tasks.push(unit);placeAll(d,unit.id,today);pre=unit.id;
+              });
+              result=lateMessage(d,item.id);
             }else if(isFixed){
               const item={id:edit?.id||uid(),title,days:f.getAll('days').map(Number),start:minutes(f.get('start')),end:minutes(f.get('end'))};
               if(edit)d.fixed=d.fixed.map(x=>x.id===edit.id?item:x);else d.fixed.push(item);
@@ -935,17 +870,21 @@ import './styles.css';
               if(edit)d.tasks=d.tasks.map(t=>t.id===edit.id?item:t);
               else{
                 d.tasks.push(item);
-                for(let i=0;i<200&&remaining(d,item.id)>=10;i++){
-                  if(!place(d,item.id,Math.min(remaining(d,item.id),item.chunk,d.settings.max),day||today))break;
-                }
+                placeAll(d,item.id,day||today);
+                result=lateMessage(d,item.cur);
               }
             }
-          },isFixed?'고정 일정을 저장했어요. 기존 일정과의 겹침을 확인해 주세요.':edit?'변경 내용을 저장했어요.':'새 계획을 추가했어요.');
+          },()=>isFixed?'고정 일정을 저장했어요. 기존 일정과의 겹침을 확인해 주세요.':result||(edit?'변경 내용을 저장했어요.':units.length?`단원 ${units.length}개를 시간표에 나누어 배치했어요.`:isCourse?'커리큘럼을 만들었어요. 이제 학습을 추가해 주세요.':'새 계획을 추가했어요.'));
         }
         if(!isCourse&&!isFixed&&!data.curricula.some(c=>!c.archived))return <EmptyState title="커리큘럼을 먼저 만들어 주세요" text="학습이 속할 커리큘럼이 필요해요." action="커리큘럼 만들기" onClick={()=>setModal({type:'curriculum'})}/>;
         return <form onSubmit={submit} className="space-y-4">
           <Field label={isCourse?'커리큘럼 이름':isFixed?'고정 일정 이름':'학습 이름'} id="entity-title"><input id="entity-title" name="title" maxLength="60" required defaultValue={edit?.name||edit?.title||''} className={inputClass}/></Field>
           {isCourse&&<Field label="목표일" id="entity-end"><input id="entity-end" name="end" type="date" required min={edit?undefined:today} defaultValue={edit?.end||addDays(today,30)} className={inputClass}/></Field>}
+          {isCourse&&!edit&&<>
+            <Field label="단원 목록 (선택)" id="entity-units" hint="한 줄에 하나씩 적으면 한꺼번에 배치해요. 뒤에 90분, 2시간처럼 적으면 그 시간을 써요."><textarea id="entity-units" name="units" rows="5" placeholder={'1장 함수 90분\n2장 극한 2시간\n3장 미분'} className={inputClass}/></Field>
+            <Field label="시간을 안 적은 단원은 (분)" id="entity-unit-total"><input id="entity-unit-total" name="unitTotal" type="number" min="10" max="3000" step="5" defaultValue="60" className={inputClass}/></Field>
+            <label className="flex items-center gap-2 text-xs"><input type="checkbox" name="ordered" defaultChecked/>적은 순서대로 배우기</label>
+          </>}
           {isFixed&&<>
             <fieldset><legend className="text-xs font-medium mb-3">반복 요일</legend><div className="flex flex-wrap gap-3">{[1,2,3,4,5,6,0].map(i=><label key={i} className="flex items-center gap-1.5 text-xs"><input name="days" type="checkbox" value={i} defaultChecked={edit?.days.includes(i)}/>{DAY_NAMES[i]}</label>)}</div></fieldset>
             <div className="grid grid-cols-2 gap-3"><Field label="시작" id="fixed-start"><input id="fixed-start" name="start" type="time" required defaultValue={edit?hm(edit.start):'12:00'} className={inputClass}/></Field><Field label="종료" id="fixed-end"><input id="fixed-end" name="end" type="time" required defaultValue={edit?hm(edit.end):'13:00'} className={inputClass}/></Field></div>
@@ -1010,7 +949,7 @@ import './styles.css';
           return {task:t,old,after,changed:signature(old)!==signature(after)};
         }).filter(r=>r.changed);
         return <div className="space-y-4">
-          <div className="rounded-lg bg-[#f5f1fc] p-3 flex items-start gap-2 text-xs leading-6 text-[#65469e]"><Lock className="w-4 h-4 shrink-0 mt-1" aria-hidden="true"/>완료 기록, 복습, 진행 중 세션과 고정 일정은 보호해요. 마감일과 선행 학습 순서를 지켜 60일 범위에서 계산했어요.</div>
+          <div className="rounded-lg bg-[#f5f1fc] p-3 flex items-start gap-2 text-xs leading-6 text-[#65469e]"><Lock className="w-4 h-4 shrink-0 mt-1" aria-hidden="true"/>완료 기록, 복습, 진행 중 세션과 고정 일정은 보호해요. 마감일과 선행 학습 순서를 지켜 계산했어요.</div>
           <div className="divide-y divide-line">{rows.map(r=><label key={r.task.id} className="flex items-start gap-3 py-4"><input type="checkbox" className="mt-1" checked={selected.includes(r.task.id)} onChange={e=>setSelected(e.target.checked?[...selected,r.task.id]:selected.filter(id=>id!==r.task.id))}/><span className="flex-1"><span className="block text-sm font-medium">{r.task.title}</span><span className="mt-1 block text-xs text-muted">예정 슬롯 {r.old.length}개 → {r.after.length}개 · 미배치 {remaining(next,r.task.id)}분</span><span className="block mt-1 text-[10px] text-muted">목표일 이후 {r.after.filter(s=>s.day>data.curricula.find(c=>c.id===r.task.cur).end).length}개</span></span></label>)}</div>
           {!rows.length&&<div className="text-center py-6 text-muted text-sm">다시 배치할 일정이 없어요.</div>}
           <Button primary className="w-full" disabled={!rows.some(r=>selected.includes(r.task.id))} onClick={()=>{
@@ -1074,6 +1013,7 @@ import './styles.css';
         if(modal.type==='shutdown')return <Modal {...shared} title="오늘 하루도 수고했어요" description="아직 기록하지 않은 학습을 확인하고 하루를 마무리하세요.">
           <div className="rounded-lg bg-paper p-4 mb-4 text-xs text-muted">오늘 실제 학습 <strong className="text-ink">{todaySlots.reduce((a,s)=>a+(s.actual||0),0)}분</strong> · 정리할 일정 <strong className="text-ink">{pending.length}개</strong></div>
           <div className="divide-y divide-line">{pending.map(s=><button type="button" key={s.id} onClick={()=>setModal({type:'slot',id:s.id})} className="w-full py-3 flex items-center justify-between gap-3 text-left hover:text-brand"><span className="text-xs">{taskOf(s)?.title}<span className="block text-[10px] text-muted mt-1">{shortDate(s.day)} {hm(s.start)} · {s.dur}분</span></span><ChevronRight className="w-4 h-4 text-muted" aria-hidden="true"/></button>)}</div>
+          {pending.length>1&&<Button className="w-full mt-3" icon={RefreshCw} onClick={clearOverdue}>모두 못 했어요 · 앞으로 다시 배치</Button>}
           {!pending.length&&<p className="text-sm text-muted text-center py-5">정리할 일정이 없어요. 편안한 저녁 보내세요.</p>}
           <Button primary className="w-full mt-4" onClick={()=>mutate(d=>{if(!d.closed.includes(today))d.closed.push(today);},'오늘의 마감을 기록했어요. 미기록 학습은 그대로 보존했어요.')}>하루 마감 기록</Button>
         </Modal>;
