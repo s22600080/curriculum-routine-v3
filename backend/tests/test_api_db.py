@@ -139,7 +139,7 @@ def test_unexpected_server_error_is_500_with_message_and_no_change(client, monke
 def test_account_delete_removes_ledger_only_in_confirmed_delete_flow(client):
     token = client.headers["Authorization"].split(" ", 1)[1]
     with api.connect() as conn:
-        conn.execute("SET search_path TO cr, public")
+        conn.execute("SET LOCAL search_path TO cr, public")
         user = conn.execute(
             "SELECT user_id FROM auth_tokens WHERE token_hash = %s",
             (api.token_hash(token),),
@@ -184,3 +184,24 @@ def test_concurrent_first_saves_never_500(client):
     assert codes.count(200) == 1, codes
     assert set(codes) <= {200, 409}, codes
     assert client.get("/api/v1/state").json()["revision"] == 1
+
+
+def test_finishing_fully_planned_task_with_reviews_still_saves(client):
+    # 복습까지 총 분량에 세면, 전부 배치된 학습을 완료하는 순간 저장이 막힌다.
+    doc = base_doc(1)
+    task = doc["tasks"][0]
+    task["total"] = 60
+    common = {"task": task["id"], "pinned": False}
+    doc["slots"] = [
+        {**common, "id": "s1", "day": "2027-03-01", "start": 540, "dur": 30, "kind": "study", "status": "PLANNED", "actual": 0},
+        {**common, "id": "s2", "day": "2027-03-02", "start": 540, "dur": 30, "kind": "study", "status": "PLANNED", "actual": 0},
+    ]
+    r = put(client, doc)
+    assert r.status_code == 200, r.text
+    doc["revision"] = 2
+    doc["slots"][0].update(status="DONE", actual=30, difficulty="보통")
+    doc["slots"].append({**common, "id": "r1", "day": "2027-03-04", "start": 540, "dur": 15, "kind": "review", "status": "PLANNED", "actual": 0, "parent": "s1", "source": "s1"})
+    r = put(client, doc, base=1)
+    assert r.status_code == 200, r.text
+    loaded = client.get("/api/v1/state").json()
+    assert "r1" in str(loaded)

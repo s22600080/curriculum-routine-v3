@@ -63,10 +63,11 @@ SCHEMA_SQL = SCHEMA_PATH.read_text(encoding="utf-8")
 
 def connect():
     global _schema_ready
-    conn = psycopg.connect(DATABASE_URL, row_factory=dict_row)
+    conn = psycopg.connect(DATABASE_URL, row_factory=dict_row, prepare_threshold=None)
     if not _schema_ready:
         with conn.transaction():
             conn.execute("SELECT pg_advisory_xact_lock(424242)")
+            conn.execute("SET LOCAL search_path TO public")
             conn.execute(SCHEMA_SQL)
             R.ensure_cr_schema(conn)
         _schema_ready = True
@@ -301,7 +302,7 @@ def login(body: Credentials, request: Request):
             if pair_failures >= LOGIN_FAILURE_LIMIT or ip_failures >= LOGIN_IP_FAILURE_LIMIT:
                 raise HTTPException(status_code=429, detail=f"로그인 실패가 많아요. {LOGIN_WINDOW_MINUTES}분 뒤 다시 시도해 주세요.")
             user = conn.execute(
-                "SELECT user_id, password_hash FROM users WHERE username = %s", (username,)
+                "SELECT user_id, password_hash FROM public.users WHERE username = %s", (username,)
             ).fetchone()
             valid = verify_password(body.password, user["password_hash"] if user else _DUMMY_HASH) and bool(user)
             if not valid:
@@ -434,7 +435,7 @@ def rule_violations(d: dict) -> set:
             v.add(f"duplicate:{key}")
     used = {}
     for s in d["slots"]:
-        if s["status"] == "CANCELLED":
+        if s["status"] == "CANCELLED" or s.get("kind") == "review":
             continue
         amount = s["dur"] if s["status"] == "PLANNED" else (s.get("actual") or 0)
         used[s["task"]] = used.get(s["task"], 0) + amount
@@ -470,7 +471,9 @@ def rule_violations(d: dict) -> set:
 
 
 def transition_violation(new: dict, old: Optional[dict]) -> Optional[str]:
-    added = rule_violations(new) - (rule_violations(old) if old else set())
+    # 모드·상한·휴식일만 바꾼 경우 기존 일정이 새 위반으로 잡히지 않게 같은 기준으로 비교한다.
+    base = {**old, "mode": new.get("mode"), "settings": new["settings"], "rest": new.get("rest")} if old else None
+    added = rule_violations(new) - (rule_violations(base) if base else set())
     if added:
         return "배치 규칙에 어긋나는 변경이에요: " + ", ".join(sorted(added)[:3])
     return None
