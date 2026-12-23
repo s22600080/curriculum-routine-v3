@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- Saving returned 500 (`user_documents_pkey`) when a leaked `search_path` had created a second `user_documents` inside schema `cr`: reads used one table and writes the other. Every request now pins `search_path`, app tables are read and written as `public.*`, and rows from the stray tables are moved to `public` once on startup. The stray tables are kept as `cr.*_shadow_backup`; rollback is renaming them back.
+- The screen now shows failed saves, really retries them every 15 seconds, and no longer discards work that was never saved when the page is reloaded.
+
 ### Added
 - Push reminders: a device can opt in from the new notifications dialog and gets a Web Push message 10 minutes before a planned study slot starts. Each slot (at a given start time) is announced once. Needs `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `CRON_SECRET`, and a scheduler (`.github/workflows/push-reminders.yml` or Vercel Cron). Not yet verified on real devices or the deployed service.
 - `push_subscriptions` and `push_sent` tables (additive schema change; rollback statements are in `backend/schema.sql`).

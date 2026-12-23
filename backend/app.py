@@ -70,7 +70,14 @@ def connect():
             conn.execute("SET LOCAL search_path TO public")
             conn.execute(SCHEMA_SQL)
             R.ensure_cr_schema(conn)
+            try:
+                with conn.transaction():
+                    R.rescue_shadow_tables(conn)
+            except psycopg.Error:  # 옮기기가 실패해도 서비스는 계속하고, 원래 표는 그대로 남는다
+                logger.exception("could not move shadow tables")
         _schema_ready = True
+    # 연결 풀에서 앞 요청의 search_path가 남아 있어도 이 요청은 항상 public을 본다.
+    conn.execute("SET LOCAL search_path TO public")
     return conn
 
 
@@ -366,7 +373,7 @@ def change_password(body: PasswordChange, authorization: Optional[str] = Header(
     current = token_hash(authorization[7:])
     with connect() as conn:
         with conn.transaction():
-            user = conn.execute("SELECT password_hash FROM users WHERE user_id = %s", (user_id,)).fetchone()
+            user = conn.execute("SELECT password_hash FROM public.users WHERE user_id = %s", (user_id,)).fetchone()
             if not user or not verify_password(body.current_password, user["password_hash"]):
                 raise HTTPException(status_code=401, detail="현재 비밀번호가 맞지 않아요.")
             conn.execute("UPDATE users SET password_hash = %s WHERE user_id = %s", (hash_password(body.new_password), user_id))
@@ -378,7 +385,7 @@ def change_password(body: PasswordChange, authorization: Optional[str] = Header(
 def delete_account(body: PasswordConfirm, user_id=Depends(current_user_id)):
     with connect() as conn:
         with conn.transaction():
-            user = conn.execute("SELECT username, password_hash FROM users WHERE user_id = %s", (user_id,)).fetchone()
+            user = conn.execute("SELECT username, password_hash FROM public.users WHERE user_id = %s", (user_id,)).fetchone()
             if not user or not verify_password(body.password, user["password_hash"]):
                 raise HTTPException(status_code=401, detail="비밀번호가 맞지 않아요.")
             conn.execute("DELETE FROM login_attempts WHERE username = %s", (user["username"],))
@@ -393,7 +400,7 @@ def delete_account(body: PasswordConfirm, user_id=Depends(current_user_id)):
 def ensure_migrated(conn, uid):
     if R._state(conn, uid, "migrated"):
         return
-    row = conn.execute("SELECT data FROM user_documents WHERE user_id = %s", (uid,)).fetchone()
+    row = conn.execute("SELECT data FROM public.user_documents WHERE user_id = %s", (uid,)).fetchone()
     try:
         if row:
             R.save_document(conn, uid, row["data"])
@@ -407,7 +414,7 @@ def get_state(user_id=Depends(current_user_id)):
     with connect() as conn:
         with conn.transaction():
             ensure_migrated(conn, user_id)
-            row = conn.execute("SELECT revision FROM user_documents WHERE user_id = %s", (user_id,)).fetchone()
+            row = conn.execute("SELECT revision FROM public.user_documents WHERE user_id = %s", (user_id,)).fetchone()
             if not row:
                 return {"data": None}
             doc = R.load_document(conn, user_id, row["revision"])
@@ -522,7 +529,7 @@ def put_state(
                         )
                     return done["response"]
             current = conn.execute(
-                "SELECT revision FROM user_documents WHERE user_id = %s FOR UPDATE", (user_id,)
+                "SELECT revision FROM public.user_documents WHERE user_id = %s FOR UPDATE", (user_id,)
             ).fetchone()
             if current is not None:
                 if base != current["revision"]:
@@ -548,13 +555,13 @@ def put_state(
                 raise HTTPException(status_code=422, detail=str(exc))
             if current is None:
                 conn.execute(
-                    "INSERT INTO user_documents (user_id, revision, data) VALUES (%s, %s, %s)",
+                    "INSERT INTO public.user_documents (user_id, revision, data) VALUES (%s, %s, %s)",
                     (user_id, new_revision, Json(body.data)),
                 )
                 R._set_state(conn, user_id, "migrated", True)
             else:
                 conn.execute(
-                    "UPDATE user_documents SET revision = %s, data = %s, updated_at = now() WHERE user_id = %s",
+                    "UPDATE public.user_documents SET revision = %s, data = %s, updated_at = now() WHERE user_id = %s",
                     (new_revision, Json(body.data), user_id),
                 )
             response = {"revision": new_revision}

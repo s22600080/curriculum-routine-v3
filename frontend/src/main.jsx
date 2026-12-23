@@ -384,6 +384,10 @@ import './styles.css';
           if(localStorage.getItem(CONFLICT_KEY)){conflictRev.current=serverRevision;serverRev.current=null;setSync('conflict');return;}
           const base=baseGet(),local=latest.current;
           const pending=base!==null&&local.revision>base;
+          // 첫 저장이 한 번도 성공하지 못한 기록은 지우지 않는다.
+          const neverSaved=base===null&&(local.curricula.length>0||local.tasks.length>0||local.fixed.length>0);
+          if(neverSaved&&!body.data){serverRev.current=0;setSync('pending');pushState();return;}
+          if(neverSaved){backupSet(local);conflictRev.current=serverRevision;serverRev.current=null;setData(body.data);setSync('conflict');return;}
           if(!pending){
             if(body.data){serverRev.current=serverRevision;baseSet(serverRevision);setData(body.data);setSync('saved');}
             else{serverRev.current=0;setData(createInitial());setSync('pending');}
@@ -421,13 +425,18 @@ import './styles.css';
           if(r.status===401){sessionEnded();}
           else if(r.status===409){backupSet(snap);serverRev.current=null;setSync('conflict');}
           else if(r.status===422){const body=await r.json().catch(()=>({}));setSync('error');notify(typeof body.message==='string'?body.message:'배치 규칙에 어긋나 저장하지 못했어요. 변경을 되돌려 주세요.');}
-          else if(!r.ok){setSync('error');}
+          else if(!r.ok){setSync('retry');}
           else{serverRev.current=snap.revision;baseSet(snap.revision);localStorage.removeItem(CONFLICT_KEY);setSync('saved');again=true;}
         }catch(e){setSync('offline');}
         syncBusy.current=false;
         if(again&&latest.current.revision!==serverRev.current)pushState();
       }
       useEffect(()=>{loadState();},[token]);
+      useEffect(()=>{
+        if(sync!=='retry'&&sync!=='offline')return;
+        const t=setInterval(()=>{if(serverRev.current===null)loadState();else pushState();},15000);
+        return()=>clearInterval(t);
+      },[sync]);
       useEffect(()=>{pushState();},[data]);
       useEffect(()=>{const on=()=>{if(serverRev.current===null)loadState();else pushState();};window.addEventListener('online',on);return()=>window.removeEventListener('online',on);},[]);
       function hasUnsynced(){
@@ -1054,7 +1063,7 @@ import './styles.css';
       });
 
       if(!token)return <main id="main-content"><AuthScreen note={authNote} onAuthed={signedIn}/></main>;
-      const syncLabel={idle:'',loading:'',pending:'저장 중',saved:'서버에 저장됨',offline:'오프라인 · 연결되면 자동 저장',conflict:'다른 기기와 충돌했어요',error:'저장하지 못했어요. 다시 시도합니다'}[sync];
+      const syncLabel={idle:'',loading:'',pending:'저장 중',saved:'서버에 저장됨',offline:'오프라인 · 연결되면 자동 저장',conflict:'다른 기기와 충돌했어요',retry:'저장하지 못했어요. 다시 시도합니다',error:'이 변경은 저장하지 못했어요'}[sync];
       return <div className="min-h-screen lg:grid lg:grid-cols-[224px_minmax(0,1fr)]">
         <div className="hidden lg:block sticky top-0 h-dvh"><Sidebar/></div>
         {mobile&&<div className="fixed inset-0 z-40 lg:hidden bg-ink/30" onClick={()=>setMobile(false)}><div className="w-[270px] max-w-[85vw] h-dvh overflow-y-auto" onClick={e=>e.stopPropagation()}><Sidebar/></div><button type="button" aria-label="메뉴 닫기" onClick={()=>setMobile(false)} className="absolute top-4 right-4 p-2 bg-white rounded-lg"><X className="w-5 h-5" aria-hidden="true"/></button></div>}
@@ -1072,6 +1081,7 @@ import './styles.css';
           </header>
 
           <div className="p-4 sm:p-7 lg:p-7 xl:px-8 max-w-[1700px] mx-auto">
+            {sync==='retry'&&<div role="alert" className="mb-4 p-3 border border-red-200 bg-red-50 rounded-lg text-xs text-red-800">아직 서버에 저장하지 못했어요. 이 기기에는 남아 있고, 15초마다 다시 저장해 볼게요.</div>}
             {storageError&&<div role="alert" className="mb-4 p-3 border border-red-200 bg-red-50 rounded-lg text-xs text-red-800">브라우저에 저장하지 못했어요. 데이터 백업에서 JSON 파일을 내보내 주세요.</div>}
             {sync==='conflict'&&<div role="alert" className="mb-4 p-3 border border-amber-200 bg-amber-50 rounded-lg text-xs text-amber-900 flex flex-wrap items-center gap-3">다른 기기에서 먼저 바뀌어서 이 기기의 변경이 아직 저장되지 않았어요. 변경 내용은 이 기기에 백업되어 있어요. <button type="button" className="rounded-md bg-white border border-amber-300 px-2 py-1 font-semibold" onClick={()=>restoreLocal()}>내 변경 복원</button><button type="button" className="rounded-md bg-white border border-amber-300 px-2 py-1 font-semibold" onClick={()=>keepServer()}>서버 버전 사용 (내 변경 버림)</button></div>}
             <div className="flex flex-wrap justify-between items-start gap-4">
