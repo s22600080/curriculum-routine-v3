@@ -1104,6 +1104,7 @@ import './styles.css';
 
             {activeSlot&&<div className="mb-4 rounded-xl border border-[#dcd1ef] bg-[#f5f1fc] px-4 py-3 flex flex-wrap items-center gap-3"><span className="w-2 h-2 rounded-full bg-brand"/><button type="button" onClick={()=>setModal({type:'slot',id:activeSlot.id})} className="text-xs font-medium text-brand hover:underline">{taskOf(activeSlot)?.title}</button><span className="text-sm font-semibold tabular-nums text-brand ml-auto"><Elapsed session={data.session}>{clockText}</Elapsed></span><IconButton icon={data.session.running?Pause:Play} label={data.session.running?'타이머 일시정지':'타이머 재개'} onClick={()=>mutate(d=>{if(d.session.running)d.session.elapsed+=Date.now()-d.session.started;d.session.running=!d.session.running;d.session.started=Date.now();},null,true)}/></div>}
 
+            {view==='cal'&&!data.curricula.some(c=>!c.archived)&&<div className="mb-5"><EmptyState title="배울 것부터 적어 보세요" text="과목 이름과 단원 목록만 적으면 매일 할 만큼 나누어 시간표에 넣어 드려요." action="첫 커리큘럼 만들기" onClick={()=>setModal({type:'curriculum'})}/></div>}
             {view==='cal'?<div className="grid xl:grid-cols-[minmax(0,1fr)_248px] gap-5 items-start"><CalendarView/><RightPanel/></div>:view==='board'?<BoardView/>:view==='plan'?<PlanView/>:<StatsView/>}
 
             <footer className="mt-6 flex flex-wrap gap-2 justify-between text-[10px] text-muted">
