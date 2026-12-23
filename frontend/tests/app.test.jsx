@@ -173,3 +173,48 @@ describe("푸시 알림 설정", () => {
     expect(subscription.unsubscribe).toHaveBeenCalledTimes(1);
   });
 });
+
+const STORE_KEY = "curriculum-routine-react-v21";
+const TOKEN_KEY = "curriculum-routine-token";
+
+describe("저장이 실패했을 때", () => {
+  const originalFetch = globalThis.fetch;
+  const doc = {
+    schema: 21, revision: 3, curricula: [{ id: "c1", name: "지우면 안 되는 과목", end: "2027-01-31", color: "#4c7ef3" }],
+    tasks: [], slots: [], save: 0, mode: "normal", recovery: 0,
+    settings: { cap: 120, weekend: 90, start: 540, end: 1320, break: 10, max: 50, days: [0, 0, 0, 0, 0, 0, 0] },
+    fixed: [], rest: {}, session: null, closed: [], ledger: [],
+  };
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.localStorage.setItem(STORE_KEY, JSON.stringify(doc));
+    window.localStorage.setItem(TOKEN_KEY, "t");
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    globalThis.fetch = originalFetch;
+  });
+
+  it("한 번도 저장되지 않은 기록을 지우지 않고, 알리고, 스스로 다시 저장한다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let puts = 0;
+    globalThis.fetch = async (url, init = {}) => {
+      if (url === "/api/v1/state" && init.method === "PUT") {
+        puts += 1;
+        return puts === 1
+          ? { ok: false, status: 500, json: async () => ({}) }
+          : { ok: true, status: 200, json: async () => ({ revision: 3 }) };
+      }
+      if (url === "/api/v1/state") return { ok: true, status: 200, json: async () => ({ data: null }) };
+      return { ok: true, status: 200, json: async () => ({}) };
+    };
+    render(<App />);
+    expect(await screen.findByText(/아직 서버에 저장하지 못했어요/)).toBeTruthy();
+    expect(JSON.parse(window.localStorage.getItem(STORE_KEY)).curricula[0].name).toBe("지우면 안 되는 과목");
+    await vi.advanceTimersByTimeAsync(16000);
+    expect(puts).toBe(2);
+    expect(screen.queryByText(/아직 서버에 저장하지 못했어요/)).toBeNull();
+  });
+});

@@ -38,6 +38,43 @@ def ensure_cr_schema(conn):
     conn.execute(EXTRAS_SQL)
 
 
+def rescue_shadow_tables(conn):
+    """예전에 search_path가 새어 cr 안에 잘못 생긴 앱 표의 내용을 public으로 옮긴다.
+
+    학습 내용은 cr.* 관계형 표에 그대로 있고, 어긋난 것은 버전 번호를 담은 user_documents다.
+    옮긴 뒤 원래 표는 지우지 않고 이름만 바꿔 남긴다(되돌리기: 이름을 다시 바꾼다).
+    """
+    def shadow(name):
+        return conn.execute("SELECT to_regclass(%s) AS t", (f"cr.{name}",)).fetchone()["t"] is not None
+
+    if shadow("user_documents"):
+        conn.execute("LOCK TABLE cr.user_documents IN ACCESS EXCLUSIVE MODE")
+        conn.execute(
+            "INSERT INTO public.user_documents AS p (user_id, schema_version, revision, data, updated_at) "
+            "SELECT s.user_id, s.schema_version, s.revision, s.data, s.updated_at FROM cr.user_documents s "
+            "JOIN public.users u ON u.user_id = s.user_id "
+            "ON CONFLICT (user_id) DO UPDATE SET "
+            "revision = GREATEST(p.revision, EXCLUDED.revision) + 1, "
+            "data = CASE WHEN EXCLUDED.updated_at > p.updated_at THEN EXCLUDED.data ELSE p.data END, "
+            "updated_at = GREATEST(p.updated_at, EXCLUDED.updated_at)"
+        )
+        conn.execute("ALTER TABLE cr.user_documents RENAME TO user_documents_shadow_backup")
+    if shadow("push_subscriptions"):
+        conn.execute(
+            "INSERT INTO public.push_subscriptions (user_id, endpoint, p256dh, auth, device_label, created_at) "
+            "SELECT s.user_id, s.endpoint, s.p256dh, s.auth, s.device_label, s.created_at FROM cr.push_subscriptions s "
+            "JOIN public.users u ON u.user_id = s.user_id ON CONFLICT DO NOTHING"
+        )
+        conn.execute("ALTER TABLE cr.push_subscriptions RENAME TO push_subscriptions_shadow_backup")
+    if shadow("auth_tokens"):
+        conn.execute(
+            "INSERT INTO public.auth_tokens (token_hash, user_id, created_at, expires_at) "
+            "SELECT s.token_hash, s.user_id, s.created_at, s.expires_at FROM cr.auth_tokens s "
+            "JOIN public.users u ON u.user_id = s.user_id WHERE s.expires_at > now() ON CONFLICT DO NOTHING"
+        )
+        conn.execute("ALTER TABLE cr.auth_tokens RENAME TO auth_tokens_shadow_backup")
+
+
 def ensure_user(conn, user_id, username):
     conn.execute(
         "INSERT INTO cr.users (user_id, username) VALUES (%s, %s) "
@@ -92,7 +129,7 @@ def _ledger_type(label, amount):
 
 # ───────── write ─────────
 def save_document(conn, uid, doc):
-    conn.execute("SET LOCAL search_path TO cr, public")
+    conn.execute("SET LOCAL search_path TO public, cr")
     epoch = _state(conn, uid, "epoch", 1)
     ledger_rows = _map(conn, uid, "ledger")
     current = {cid.split(":", 1)[1] for cid, r in ledger_rows.items() if r["data"]["epoch"] == epoch}
@@ -404,7 +441,7 @@ def _save_ledger(conn, uid, doc, epoch, current):
 
 # ───────── read ─────────
 def load_document(conn, uid, revision):
-    conn.execute("SET LOCAL search_path TO cr, public")
+    conn.execute("SET LOCAL search_path TO public, cr")
     epoch = _state(conn, uid, "epoch", 1)
     cur_rows = conn.execute(
         "SELECT m.client_id, m.data, c.name, c.target_end_date FROM cr.curricula c "

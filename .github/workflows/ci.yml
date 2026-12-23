@@ -76,4 +76,4 @@ jobs:
       - name: API tests against PostgreSQL (idempotency, conflicts, errors)
         run: |
           pip install pytest httpx
-          python -m pytest backend/tests/test_api_db.py backend/tests/test_push.py -v
+          python -m pytest backend/tests/test_api_db.py backend/tests/test_push.py backend/tests/test_shadow_tables.py -v
