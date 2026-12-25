@@ -143,3 +143,12 @@ input[type="checkbox"] {
     font-size: 16px !important; /* 이보다 작으면 누를 때 화면이 확대된다 */
   }
 }
+
+/* 아이폰은 16px보다 작은 입력칸을 누르면 화면을 확대해 버린다. 아이폰에서만 키운다. */
+@supports (-webkit-touch-callout: none) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
