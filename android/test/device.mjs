@@ -21,7 +21,7 @@ const until = async (what, fn, ms = 15000) => {
   }
 };
 const tapText = (re) => {
-  sh('uiautomator dump /sdcard/u.xml');
+  sh('rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml');
   const m = sh('cat /sdcard/u.xml').match(new RegExp(`${re}[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`, 'i'));
   if (!m) throw new Error(`화면에 없음: ${re}`);
   sh(`input tap ${(+m[1] + +m[3]) / 2} ${(+m[2] + +m[4]) / 2}`);
@@ -56,13 +56,16 @@ const clock = sh('date').trim();
 sh('logcat -c');
 const start = () => sh(`am start -W -n ${PKG}/.MainActivity`);
 let page;
+const attach = async () => {
+  page = await (await device.webView({ pkg: PKG }, { timeout: 60000 })).page();
+  page.on('pageerror', (e) => errors.push(e.message));
+};
 const errors = [];
 const reopen = async () => {
   sh(`am force-stop ${PKG}`);
   start();
   await wait(1500);
-  page = await (await device.webView({ pkg: PKG }, { timeout: 60000 })).page();
-  page.on('pageerror', (e) => errors.push(e.message));
+  await attach();
 };
 await reopen();
 const text = () => page.evaluate(() => document.body.innerText).catch(() => '');
@@ -128,6 +131,9 @@ await check('버튼으로 홈 화면에 위젯을 놓는다', async () => {
   await wait(2500);
   sh('input keyevent HOME');
   await wait(2500);
+  // 첫 화면에 자리가 없으면 홈 앱이 다음 화면에 놓는다
+  sh('uiautomator dump /sdcard/u.xml');
+  if (!sh('cat /sdcard/u.xml').includes('1장 함수')) { sh('input swipe 900 900 150 900 200'); await wait(1500); }
   shot('08-widget');
 });
 await check('위젯의 학습을 누르면 그 학습이 열린다', async () => {
@@ -181,10 +187,16 @@ await check('다른 앱을 보는 동안 끝나면 알려 준다', async () => {
   sh('cmd statusbar expand-notifications');
   await wait(1500);
   shot('13-done');
-  tapText('text="예정한 시간을 채웠어요"');
+  // 남은 시간이 계속 바뀌는 동안에는 알림 창을 읽을 수 없어, 알림과 같은 주소로 연다
+  sh('cmd statusbar collapse');
+  sh(`am start -a android.intent.action.VIEW -d 'routine:?focus=1' -n ${PKG}/.MainActivity`);
   await until('앱', mine);
   await wait(2500);
+  await reopen(); // 시계를 건너뛰면 시험 도구의 연결이 끊긴다
+  await has('집중 화면 보기');
+  await click('text=집중 화면 보기');
   await page.locator('[role=timer]').waitFor();
+  await wait(800);
   shot('14-over');
 });
 await check('마치고 기록하면 집중 시간과 위젯이 바뀐다', async () => {

@@ -64,6 +64,11 @@ export function FocusScreen({ session, elapsedMs, minutes, title, course, url, o
   }, [session.running]);
 
   useEffect(() => {
+    native()?.dark(true);
+    return () => native()?.dark(false);
+  }, []);
+
+  useEffect(() => {
     const before = document.activeElement, overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     box.current?.focus();

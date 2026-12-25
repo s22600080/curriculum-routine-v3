@@ -20,6 +20,7 @@ import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
 import android.webkit.RenderProcessGoneDetail;
@@ -371,6 +372,23 @@ public class MainActivity extends Activity {
         public void awake(boolean on) {
             runOnUiThread(() -> {
                 if (web != null) web.setKeepScreenOn(on);
+            });
+        }
+
+        /** 집중 화면에서는 위아래 막대도 어둡게 */
+        @JavascriptInterface
+        public void dark(boolean on) {
+            runOnUiThread(() -> {
+                int color = getColor(on ? R.color.focus : R.color.bg);
+                root.setBackgroundColor(color);
+                if (Build.VERSION.SDK_INT < 30) return;
+                if (Build.VERSION.SDK_INT < 35) {
+                    getWindow().setStatusBarColor(color);
+                    getWindow().setNavigationBarColor(color);
+                }
+                int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                WindowInsetsController bars = getWindow().getInsetsController();
+                if (bars != null) bars.setSystemBarsAppearance(on ? 0 : light, light);
             });
         }
 

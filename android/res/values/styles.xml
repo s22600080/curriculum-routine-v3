@@ -1,6 +1,7 @@
 <resources>
     <color name="bg">#FFFFFF</color>
     <color name="brand">#6D50D8</color>
+    <color name="focus">#211A38</color>
     <style name="App" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:colorPrimary">@color/brand</item>
         <item name="android:colorAccent">@color/brand</item>

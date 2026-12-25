@@ -730,10 +730,10 @@ import './styles.css';
                   return <button type="button" key={s.id} draggable={s.status==='PLANNED'&&!s.pinned&&activeSlot?.id!==s.id} onDragStart={e=>e.dataTransfer.setData('text/plain',s.id)}
                     onClick={()=>setModal({type:'slot',id:s.id})}
                     aria-label={`${task.title}, ${hm(s.start)}, ${s.dur}분, ${STATUS[s.status]}`}
-                    className={`absolute left-1 right-1 overflow-hidden rounded-md border-l-[3px] px-1.5 py-1 text-left hover:brightness-[.97] ${s.kind==='review'?'border-dashed':''}`}
+                    className={`absolute left-1 right-1 overflow-hidden rounded-md border-l-[3px] px-1.5 text-left hover:brightness-[.97] ${s.dur<45?'flex items-center gap-1.5':'py-1'} ${s.kind==='review'?'border-dashed':''}`}
                     style={{top:s.start-from,height:Math.max(s.dur-2,27),background:c.bg,borderColor:c.color,color:c.text}}>
                     <div className="flex items-center gap-1 text-[9px] opacity-90"><span className="tabular-nums">{hm(s.start)}</span>{s.pinned&&<Lock className="w-2.5 h-2.5" aria-hidden="true"/>}{s.status==='DONE'&&<Check className="ml-auto w-3 h-3" aria-hidden="true"/>}{s.kind==='review'&&<RefreshCw className="ml-auto w-2.5 h-2.5" aria-hidden="true"/>}</div>
-                    <div className={`truncate text-[10px] mt-0.5 font-medium ${s.status==='DONE'?'opacity-75':''}`}>{s.kind==='review'?'복습 · ':''}{task.title}</div>
+                    <div className={`truncate text-[10px] font-medium ${s.dur<45?'min-w-0 flex-1':'mt-0.5'} ${s.status==='DONE'?'opacity-75':''}`}>{s.kind==='review'?'복습 · ':''}{task.title}</div>
                   </button>;
                 })}
                 {day===today&&currentMinute(today)>=from&&currentMinute(today)<=to&&<div className="absolute z-10 left-0 right-0 border-t border-[#c86b70] pointer-events-none" style={{top:currentMinute(today)-from}}><span className="absolute -top-[3px] -left-0.5 h-1.5 w-1.5 rounded-full bg-[#c86b70]"/></div>}
