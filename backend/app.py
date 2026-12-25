@@ -39,6 +39,7 @@ LOGIN_WINDOW_MINUTES = 15
 REGISTER_LIMIT = 5                # max accounts one IP can create within REGISTER_WINDOW_MINUTES
 REGISTER_WINDOW_MINUTES = 60
 REGISTER_KEY = "[register]"      # marker stored in login_attempts.username (never matches a real username)
+RECOVERY_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"  # 헷갈리는 I, L, O, U를 뺀 32글자
 STATUS_KEYS = {"PLANNED", "DONE", "PARTIAL", "MISSED", "CANCELLED"}
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 USERNAME_RE = re.compile(r"^[a-z0-9_]{2,20}$")
@@ -166,6 +167,22 @@ def issue_token(conn, user_id, device: str = "알 수 없는 기기") -> str:
     return token
 
 
+def normalize_code(code: str) -> str:
+    """띄어쓰기·줄표·대소문자는 무시하고, 헷갈리는 글자는 같은 것으로 본다."""
+    return re.sub(r"[^0-9A-Z]", "", code.upper()).replace("O", "0").replace("I", "1").replace("L", "1")
+
+
+def issue_recovery_code(conn, user_id) -> str:
+    """새 복구 코드를 만들고 해시만 저장한다. 20글자(100비트)라 느린 해시 없이도 맞혀 볼 수 없다."""
+    raw = "".join(secrets.choice(RECOVERY_ALPHABET) for _ in range(20))
+    conn.execute(
+        "INSERT INTO public.recovery_codes (user_id, code_hash) VALUES (%s, %s) "
+        "ON CONFLICT (user_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, created_at = now()",
+        (user_id, token_hash(raw)),
+    )
+    return "-".join(raw[i:i + 5] for i in range(0, 20, 5))
+
+
 def current_user_id(authorization: Optional[str] = Header(None)):
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="로그인이 필요해요.")
@@ -261,6 +278,28 @@ class StateWrite(BaseModel):
 
 
 # ───────── 인증 API ─────────
+def check_login_limit(conn, username: str, ip: str) -> None:
+    """로그인과 비밀번호 복구가 같은 실패 횟수를 나눠 쓴다."""
+    # 오래된 실패 기록은 지워서 테이블이 계속 커지지 않게 한다.
+    conn.execute(
+        "DELETE FROM login_attempts WHERE failed_at < now() - make_interval(mins => %s)",
+        (LOGIN_WINDOW_MINUTES * 4,),
+    )
+    # 제한은 '아이디+IP' 단위다. 다른 사람이 내 아이디로 실패를 쌓아도 내 IP는 막히지 않는다.
+    pair_failures = conn.execute(
+        "SELECT count(*) AS n FROM login_attempts WHERE username = %s AND ip = %s "
+        "AND failed_at > now() - make_interval(mins => %s)",
+        (username, ip, LOGIN_WINDOW_MINUTES),
+    ).fetchone()["n"]
+    ip_failures = conn.execute(
+        "SELECT count(*) AS n FROM login_attempts WHERE ip = %s "
+        "AND failed_at > now() - make_interval(mins => %s)",
+        (ip, LOGIN_WINDOW_MINUTES),
+    ).fetchone()["n"]
+    if pair_failures >= LOGIN_FAILURE_LIMIT or ip_failures >= LOGIN_IP_FAILURE_LIMIT:
+        raise HTTPException(status_code=429, detail=f"로그인 실패가 많아요. {LOGIN_WINDOW_MINUTES}분 뒤 다시 시도해 주세요.")
+
+
 @app.post("/api/v1/auth/register", status_code=201)
 def register(body: Credentials, request: Request):
     username = body.username.strip().lower()
@@ -281,7 +320,8 @@ def register(body: Credentials, request: Request):
             R.ensure_user(conn, row["user_id"], username)
             conn.execute("INSERT INTO login_attempts (username, ip) VALUES (%s, %s)", (REGISTER_KEY, ip))
             token = issue_token(conn, row["user_id"], device_label(request))
-    return {"token": token, "username": username}
+            code = issue_recovery_code(conn, row["user_id"])
+    return {"token": token, "username": username, "recovery_code": code}
 
 
 @app.post("/api/v1/auth/login")
@@ -290,24 +330,7 @@ def login(body: Credentials, request: Request):
     ip = client_ip(request)
     with connect() as conn:
         with conn.transaction():
-            # 오래된 실패 기록은 지워서 테이블이 계속 커지지 않게 한다.
-            conn.execute(
-                "DELETE FROM login_attempts WHERE failed_at < now() - make_interval(mins => %s)",
-                (LOGIN_WINDOW_MINUTES * 4,),
-            )
-            # 제한은 '아이디+IP' 단위다. 다른 사람이 내 아이디로 실패를 쌓아도 내 IP는 막히지 않는다.
-            pair_failures = conn.execute(
-                "SELECT count(*) AS n FROM login_attempts WHERE username = %s AND ip = %s "
-                "AND failed_at > now() - make_interval(mins => %s)",
-                (username, ip, LOGIN_WINDOW_MINUTES),
-            ).fetchone()["n"]
-            ip_failures = conn.execute(
-                "SELECT count(*) AS n FROM login_attempts WHERE ip = %s "
-                "AND failed_at > now() - make_interval(mins => %s)",
-                (ip, LOGIN_WINDOW_MINUTES),
-            ).fetchone()["n"]
-            if pair_failures >= LOGIN_FAILURE_LIMIT or ip_failures >= LOGIN_IP_FAILURE_LIMIT:
-                raise HTTPException(status_code=429, detail=f"로그인 실패가 많아요. {LOGIN_WINDOW_MINUTES}분 뒤 다시 시도해 주세요.")
+            check_login_limit(conn, username, ip)
             user = conn.execute(
                 "SELECT user_id, password_hash FROM public.users WHERE username = %s", (username,)
             ).fetchone()
@@ -379,6 +402,60 @@ def change_password(body: PasswordChange, authorization: Optional[str] = Header(
             conn.execute("UPDATE users SET password_hash = %s WHERE user_id = %s", (hash_password(body.new_password), user_id))
             conn.execute("DELETE FROM auth_tokens WHERE user_id = %s AND token_hash <> %s", (user_id, current))
     return {"changed": True}
+
+
+class RecoverRequest(BaseModel):
+    username: str = Field(..., min_length=2, max_length=20)
+    code: str = Field(..., min_length=1, max_length=60)
+    new_password: str = Field(..., min_length=8, max_length=200)
+
+
+@app.get("/api/v1/auth/recovery-code")
+def recovery_code_status(user_id=Depends(current_user_id)):
+    with connect() as conn:
+        row = conn.execute("SELECT created_at FROM public.recovery_codes WHERE user_id = %s", (user_id,)).fetchone()
+    return {"created_at": row["created_at"].isoformat() if row else None}
+
+
+@app.post("/api/v1/auth/recovery-code")
+def new_recovery_code(body: PasswordConfirm, user_id=Depends(current_user_id)):
+    """새 복구 코드를 만든다. 전에 만든 코드는 더 쓸 수 없다."""
+    with connect() as conn:
+        with conn.transaction():
+            user = conn.execute("SELECT password_hash FROM public.users WHERE user_id = %s", (user_id,)).fetchone()
+            if not user or not verify_password(body.password, user["password_hash"]):
+                raise HTTPException(status_code=401, detail="비밀번호가 맞지 않아요.")
+            code = issue_recovery_code(conn, user_id)
+    return {"recovery_code": code}
+
+
+@app.post("/api/v1/auth/recover")
+def recover(body: RecoverRequest, request: Request):
+    """복구 코드로 새 비밀번호를 정한다. 모든 기기에서 로그아웃하고, 쓴 코드는 새 코드로 바꾼다."""
+    username = body.username.strip().lower()
+    ip = client_ip(request)
+    with connect() as conn:
+        with conn.transaction():
+            check_login_limit(conn, username, ip)
+            # 지우면서 확인하므로 같은 코드를 동시에 두 번 쓸 수 없다
+            user = conn.execute(
+                "DELETE FROM public.recovery_codes r USING public.users u "
+                "WHERE u.user_id = r.user_id AND u.username = %s AND r.code_hash = %s RETURNING u.user_id",
+                (username, token_hash(normalize_code(body.code))),
+            ).fetchone()
+            if not user:
+                conn.execute("INSERT INTO login_attempts (username, ip) VALUES (%s, %s)", (username, ip))
+            else:
+                uid = user["user_id"]
+                conn.execute("DELETE FROM login_attempts WHERE username = %s AND ip = %s", (username, ip))
+                conn.execute("UPDATE public.users SET password_hash = %s WHERE user_id = %s", (hash_password(body.new_password), uid))
+                conn.execute("DELETE FROM auth_tokens WHERE user_id = %s", (uid,))
+                R.ensure_user(conn, uid, username)
+                token = issue_token(conn, uid, device_label(request))
+                code = issue_recovery_code(conn, uid)
+    if not user:
+        raise HTTPException(status_code=401, detail="아이디 또는 복구 코드가 맞지 않아요.")
+    return {"token": token, "username": username, "recovery_code": code}
 
 
 @app.delete("/api/v1/auth/account")

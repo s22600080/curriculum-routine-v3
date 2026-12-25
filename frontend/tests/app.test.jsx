@@ -36,6 +36,50 @@ describe("로그인 화면", () => {
   });
 });
 
+describe("복구 코드", () => {
+  const originalFetch = globalThis.fetch;
+  afterEach(() => {
+    cleanup();
+    globalThis.fetch = originalFetch;
+    window.localStorage.clear();
+  });
+  const reply = (body, ok = true) => ({ ok, status: ok ? 200 : 401, json: async () => body });
+
+  it("가입하면 코드를 보여 주고, 적었다고 한 뒤에 들어간다", async () => {
+    const user = userEvent.setup();
+    globalThis.fetch = vi.fn(async (url) => (String(url).endsWith("/register") ? reply({ token: "tok", recovery_code: "ABCDE-FGHJK-MNPQR-STVWX" }) : reply({ data: null })));
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: "계정이 없나요? 가입하기" }));
+    await user.type(screen.getByLabelText(/아이디/), "tester");
+    await user.type(screen.getByLabelText(/비밀번호/), "password-1");
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "가입하고 시작하기" }));
+    expect(await screen.findByText("ABCDE-FGHJK-MNPQR-STVWX")).toBeTruthy();
+    expect(Object.values({ ...window.localStorage })).not.toContain("tok");
+    await user.click(screen.getByRole("button", { name: "적어 뒀어요. 시작하기" }));
+    expect(Object.values({ ...window.localStorage })).toContain("tok");
+  });
+
+  it("코드로 비밀번호를 바꾸고, 틀리면 까닭을 알려 준다", async () => {
+    const user = userEvent.setup();
+    let good = false;
+    globalThis.fetch = vi.fn(async () => (good ? reply({ token: "t2", recovery_code: "NEWNE-WNEWN-EWNEW-NEWNE" }) : reply({ message: "아이디 또는 복구 코드가 맞지 않아요." }, false)));
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: "비밀번호를 잊었나요?" }));
+    await user.type(screen.getByLabelText(/아이디/), "tester");
+    await user.type(screen.getByLabelText(/복구 코드/), "abcde fghjk mnpqr stvwx");
+    await user.type(screen.getByLabelText(/새 비밀번호/), "password-2");
+    await user.click(screen.getByRole("button", { name: "비밀번호 바꾸기" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("복구 코드가 맞지 않아요");
+    good = true;
+    await user.click(screen.getByRole("button", { name: "비밀번호 바꾸기" }));
+    expect(await screen.findByText("NEWNE-WNEWN-EWNEW-NEWNE")).toBeTruthy();
+    const [url, init] = globalThis.fetch.mock.calls.at(-1);
+    expect(url).toBe("/api/v1/auth/recover");
+    expect(JSON.parse(init.body)).toEqual({ username: "tester", code: "abcde fghjk mnpqr stvwx", new_password: "password-2" });
+  });
+});
+
 describe("푸시 알림 설정", () => {
   const originalFetch = globalThis.fetch;
   const PUBLIC_KEY = "BDlpQ7uXRfNAxTM88wv00nq5pny_nMly8G81HyLMADAmg7KZjeE3Y6Qno2c6Shy6p7iUBFtuD4wZNtxRUIUAfMQ";

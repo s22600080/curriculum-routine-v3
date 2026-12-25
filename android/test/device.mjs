@@ -86,6 +86,10 @@ await check('가입하고 들어간다', async () => {
   await page.fill('input[type=password]', pass);
   await page.check('input[type=checkbox]');
   await click('text=가입하고 시작하기');
+  await has('이 화면에서만 보여요');
+  shot('01b-recovery-code');
+  if (!/^([0-9A-Z]{5}-){3}[0-9A-Z]{5}$/.test(await page.locator('[aria-label="복구 코드"]').innerText())) throw new Error('코드 모양이 다르다');
+  await click('text=적어 뒀어요');
   await has('배울 것부터 적어 보세요');
   shot('02-empty');
   return `${clock}, WebView ${(await page.evaluate(() => navigator.userAgent)).match(/Chrome\/(\d+)/)[1]}`;

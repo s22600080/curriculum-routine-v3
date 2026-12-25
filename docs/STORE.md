@@ -1,6 +1,6 @@
 # 구글 플레이에 올리기
 
-앱은 `app.curriculum.routine`, 1.0(버전 코드 1). 그림은 `docs/store/`에 있다.
+앱은 `app.curriculum.routine`, 1.1(버전 코드 2). 그림은 `docs/store/`에 있다.
 
 ## 스토어 문구
 

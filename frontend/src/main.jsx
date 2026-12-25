@@ -159,34 +159,59 @@ import './styles.css';
       </div>;
     }
 
+    function RecoveryCode({code}){
+      const [msg,setMsg]=useState('');
+      async function copy(){try{await navigator.clipboard.writeText(code);setMsg('복사했어요. 안전한 곳에 붙여 넣어 두세요.');}catch(e){setMsg('복사하지 못했어요. 코드를 길게 눌러 고르거나 적어 두세요.');}}
+      return <div className="space-y-2">
+        <p aria-label="복구 코드" className="select-all rounded-lg border border-line bg-paper p-3 text-center font-mono text-base font-semibold tracking-wide text-ink">{code}</p>
+        <Button className="w-full" onClick={copy}>코드 복사하기</Button>
+        {msg&&<p role="status" className="text-xs text-muted">{msg}</p>}
+      </div>;
+    }
+
     function AuthScreen({onAuthed,note}){
       const [mode,setMode]=useState('login');
       const [username,setUsername]=useState('');
       const [password,setPassword]=useState('');
+      const [code,setCode]=useState('');
+      const [made,setMade]=useState(null); // 가입하거나 되찾은 뒤 보여 줄 새 복구 코드
       const [error,setError]=useState('');
       const [busy,setBusy]=useState(false);
+      const go=next=>{setMode(next);setError('');setPassword('');};
       async function submit(e){
         e.preventDefault();setError('');setBusy(true);
         try{
-          const r=await fetch(mode==='login'?'/api/v1/auth/login':'/api/v1/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username.trim(),password})});
+          const [url,body0]=mode==='recover'?['/api/v1/auth/recover',{code,new_password:password}]:['/api/v1/auth/'+(mode==='login'?'login':'register'),{password}];
+          const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username.trim(),...body0})});
           const body=await r.json().catch(()=>({}));
           if(!r.ok){setError(typeof body.message==='string'?body.message:'요청을 처리하지 못했어요.');return;}
+          if(body.recovery_code){setMade(body);return;}
           onAuthed(body.token,username.trim().toLowerCase());
         }catch(err){setError('서버에 연결하지 못했어요. 연결 상태를 확인해 주세요.');}
         finally{setBusy(false);}
       }
+      if(made)return <div className="min-h-screen grid place-items-center bg-paper p-4">
+        <section className="w-full max-w-sm rounded-2xl bg-white border border-line shadow-panel p-6 space-y-4">
+          <h1 className="text-xl font-semibold">{mode==='recover'?'비밀번호를 바꿨어요':'가입했어요'}</h1>
+          <p className="text-sm leading-6">{mode==='recover'?'쓴 코드는 이제 쓸 수 없어요. 새 복구 코드를 적어 두세요.':'비밀번호를 잊었을 때 쓰는 복구 코드예요. 지금 적어 두세요.'} <strong>이 화면에서만 보여요.</strong></p>
+          <RecoveryCode code={made.recovery_code}/>
+          <button type="button" className="w-full rounded-lg bg-brand text-white py-3 text-sm font-semibold" onClick={()=>onAuthed(made.token,username.trim().toLowerCase())}>적어 뒀어요. 시작하기</button>
+        </section>
+      </div>;
       return <div className="min-h-screen grid place-items-center bg-paper p-4">
         <form onSubmit={submit} className="w-full max-w-sm rounded-2xl bg-white border border-line shadow-panel p-6 space-y-4">
           <h1 className="text-xl font-semibold">커리큘럼 루틴</h1>
-          <p className="text-xs text-muted leading-5">{mode==='login'?'로그인하면 어느 기기에서든 같은 학습 계획을 볼 수 있어요.':'새 계정을 만들고 학습 계획을 시작하세요.'}</p>
+          <p className="text-xs text-muted leading-5">{mode==='login'?'로그인하면 어느 기기에서든 같은 학습 계획을 볼 수 있어요.':mode==='recover'?'가입할 때 받은 복구 코드로 새 비밀번호를 정해요. 다른 기기에서는 모두 로그아웃돼요.':'새 계정을 만들고 학습 계획을 시작하세요.'}</p>
           {note&&<p role="status" className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs leading-5 text-amber-900">{note}</p>}
           {location.protocol==='file:'&&<p role="alert" className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs leading-5 text-amber-900">파일을 직접 열면 서버에 연결할 수 없어 로그인할 수 없어요. <a className="underline" href="https://curriculum-routine-v3.vercel.app/">배포 주소</a>에서 열어 주세요.</p>}
           <label className="grid gap-1 text-xs text-muted">아이디 (영문 소문자·숫자·_, 2~20자)<input className="rounded-lg border border-line px-3 py-2 text-sm text-ink" value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username" required minLength={2} maxLength={20}/></label>
-          <label className="grid gap-1 text-xs text-muted">비밀번호 (8자 이상)<input type="password" className="rounded-lg border border-line px-3 py-2 text-sm text-ink" value={password} onChange={e=>setPassword(e.target.value)} autoComplete={mode==='login'?'current-password':'new-password'} required minLength={8}/></label>
+          {mode==='recover'&&<label className="grid gap-1 text-xs text-muted">복구 코드 (20글자)<input className="rounded-lg border border-line px-3 py-2 text-sm text-ink font-mono uppercase" value={code} onChange={e=>setCode(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} required maxLength={60}/></label>}
+          <label className="grid gap-1 text-xs text-muted">{mode==='recover'?'새 비밀번호':'비밀번호'} (8자 이상)<input type="password" className="rounded-lg border border-line px-3 py-2 text-sm text-ink" value={password} onChange={e=>setPassword(e.target.value)} autoComplete={mode==='login'?'current-password':'new-password'} required minLength={8}/></label>
           {mode==='register'&&<label className="flex min-h-11 items-center gap-2 text-xs text-ink"><input type="checkbox" required className="h-5 w-5"/>만 14세 이상이고 이용약관과 개인정보 처리방침에 동의해요</label>}
           {error&&<p role="alert" className="text-xs text-red-700">{error}</p>}
-          <button type="submit" disabled={busy} className="w-full rounded-lg bg-brand text-white py-3 text-sm font-semibold">{mode==='login'?'로그인':'가입하고 시작하기'}</button>
-          <button type="button" className="w-full text-xs text-brand hover:underline" onClick={()=>{setMode(mode==='login'?'register':'login');setError('');}}>{mode==='login'?'계정이 없나요? 가입하기':'이미 계정이 있나요? 로그인'}</button>
+          <button type="submit" disabled={busy} className="w-full rounded-lg bg-brand text-white py-3 text-sm font-semibold">{mode==='login'?'로그인':mode==='recover'?'비밀번호 바꾸기':'가입하고 시작하기'}</button>
+          <button type="button" className="w-full text-xs text-brand hover:underline" onClick={()=>go(mode==='login'?'register':'login')}>{mode==='login'?'계정이 없나요? 가입하기':mode==='recover'?'로그인으로 돌아가기':'이미 계정이 있나요? 로그인'}</button>
+          {mode==='login'&&<button type="button" className="w-full text-xs text-brand hover:underline" onClick={()=>go('recover')}>비밀번호를 잊었나요?</button>}
           <p className="flex justify-center gap-4 text-[11px] text-muted"><a href="/terms.html" className="hover:underline">이용약관</a><a href="/privacy.html" className="hover:underline">개인정보 처리방침</a></p>
         </form>
       </div>;
@@ -212,7 +237,30 @@ import './styles.css';
         if(r.ok){setMsg('비밀번호를 바꿨어요. 다른 기기의 로그인은 모두 종료됐어요.');setCur('');setNext('');load();}
         else setMsg(typeof b.message==='string'?b.message:'변경하지 못했어요.');
       }
+      const [codeAt,setCodeAt]=useState(undefined);
+      const [codePw,setCodePw]=useState('');
+      const [newCode,setNewCode]=useState('');
+      const [codeMsg,setCodeMsg]=useState('');
+      useEffect(()=>{fetch('/api/v1/auth/recovery-code',{headers:authHeaders()}).then(r=>r.ok?r.json():null).then(b=>{if(b)setCodeAt(b.created_at);}).catch(()=>{});},[]);
+      async function makeCode(e){
+        e.preventDefault();setCodeMsg('');
+        try{
+          const r=await fetch('/api/v1/auth/recovery-code',{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify({password:codePw})});
+          const b=await r.json().catch(()=>({}));
+          if(r.ok){setNewCode(b.recovery_code);setCodePw('');setCodeAt(new Date().toISOString());}
+          else setCodeMsg(typeof b.message==='string'?b.message:'코드를 만들지 못했어요.');
+        }catch(err){setCodeMsg('서버에 연결하지 못했어요. 연결 상태를 확인해 주세요.');}
+      }
       return <div className="space-y-6">
+        <section>
+          <h3 className="text-xs font-semibold mb-2">복구 코드</h3>
+          <p className="text-xs text-muted leading-5 mb-2">{codeAt===null?'아직 복구 코드가 없어요. 지금 만들어 두지 않으면 비밀번호를 잊었을 때 계정을 되찾을 수 없어요.':codeAt?`${new Date(codeAt).toLocaleDateString('ko-KR')}에 만든 코드가 있어요. 새로 만들면 전 코드는 쓸 수 없어요.`:'비밀번호를 잊었을 때 쓰는 코드예요.'}</p>
+          {newCode?<><RecoveryCode code={newCode}/><p className="text-xs text-muted leading-5 mt-2">지금만 보여요. 적어 두세요.</p></>:<form onSubmit={makeCode} className="space-y-2">
+            <input type="password" aria-label="복구 코드를 만들 비밀번호 확인" placeholder="비밀번호 확인" value={codePw} onChange={e=>setCodePw(e.target.value)} autoComplete="current-password" required className="w-full border border-line rounded-lg px-3 py-2 text-sm text-ink"/>
+            <Button type="submit" className="w-full">새 복구 코드 만들기</Button>
+            {codeMsg&&<p role="alert" className="text-xs text-red-700">{codeMsg}</p>}
+          </form>}
+        </section>
         <section>
           <h3 className="text-xs font-semibold mb-2">로그인된 기기</h3>
           {sessions===null?<p className="text-xs text-muted">불러오는 중…</p>:<ul className="divide-y divide-line">{sessions.map(s=><li key={s.id} className="py-2 flex justify-between items-center text-xs"><span>{s.device}{s.current?' (이 기기)':''}<span className="block text-[10px] text-muted">{new Date(s.created_at).toLocaleString('ko-KR')} 로그인</span></span>{!s.current&&<button type="button" className="text-red-700 hover:underline" onClick={()=>revoke(s.id)}>로그아웃</button>}</li>)}</ul>}
