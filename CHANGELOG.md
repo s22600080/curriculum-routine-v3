@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security
+- Vercel now sends Content-Security-Policy, X-Frame-Options, nosniff, Referrer-Policy, and Permissions-Policy. The account-deletion script moved to its own file so inline scripts can stay blocked.
+
+### Added
+- Terms of service (`/terms.html`), linked from sign-up and the footer.
+
+### Fixed
+- Offline, the home page could show the privacy page: the service worker stored every visited page as `/`.
+
 ### Fixed
 - Saving returned 500 (`user_documents_pkey`) when a leaked `search_path` had created a second `user_documents` inside schema `cr`: reads used one table and writes the other. Every request now pins `search_path`, app tables are read and written as `public.*`, and rows from the stray tables are moved to `public` once on startup. The stray tables are kept as `cr.*_shadow_backup`; rollback is renaming them back.
 - The screen now shows failed saves, really retries them every 15 seconds, and no longer discards work that was never saved when the page is reloaded.

@@ -21,8 +21,11 @@ const until = async (what, fn, ms = 15000) => {
   }
 };
 const tapText = (re) => {
-  sh('rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml');
-  const m = sh('cat /sdcard/u.xml').match(new RegExp(`${re}[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`, 'i'));
+  let m = null; // 가상 기기가 느리면 화면이 늦게 뜬다
+  for (let k = 0; k < 6 && !m; k += 1) {
+    if (k) sh('sleep 1.5');
+    m = sh('rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml >/dev/null 2>&1; cat /sdcard/u.xml 2>/dev/null; true').match(new RegExp(`${re}[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`, 'i'));
+  }
   if (!m) throw new Error(`화면에 없음: ${re}`);
   sh(`input tap ${(+m[1] + +m[3]) / 2} ${(+m[2] + +m[4]) / 2}`);
 };
@@ -30,6 +33,7 @@ const report = [];
 let bad = 0;
 const save = (more = '') => writeFileSync(`${out}/report.txt`, `${report.join('\n')}\n${more}`);
 const check = async (name, fn) => {
+  if (/Application Not Responding: (?!app\.curriculum\.routine)/.test(focus())) try { tapText('text="Wait"'); await wait(1500); } catch { /* 가상 기기의 다른 앱이 멈춘 창만 치운다 */ }
   try {
     const v = await fn();
     report.push(`통과  ${name}${v ? ` (${v})` : ''}`);
@@ -131,10 +135,12 @@ await check('버튼으로 홈 화면에 위젯을 놓는다', async () => {
   await wait(2500);
   sh('input keyevent HOME');
   await wait(2500);
-  // 첫 화면에 자리가 없으면 홈 앱이 다음 화면에 놓는다
-  sh('uiautomator dump /sdcard/u.xml');
-  if (!sh('cat /sdcard/u.xml').includes('1장 함수')) { sh('input swipe 900 900 150 900 200'); await wait(1500); }
+  // 첫 화면에 자리가 없으면 홈 앱이 다음 화면에 놓는다. 느리면 늦게 나타난다.
+  const seen = () => sh('rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml >/dev/null 2>&1; cat /sdcard/u.xml 2>/dev/null; true').includes('1장 함수');
+  let ok = seen();
+  for (let k = 0; k < 6 && !ok; k += 1) { sh(k % 2 ? 'input keyevent HOME' : 'input swipe 900 900 150 900 200'); await wait(2500); ok = seen(); }
   shot('08-widget');
+  if (!ok) throw new Error('위젯이 안 보인다');
 });
 await check('위젯의 학습을 누르면 그 학습이 열린다', async () => {
   tapText('text="1장 함수"');
