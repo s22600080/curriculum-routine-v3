@@ -29,6 +29,9 @@
 | 개인정보 처리방침 | 통과 (내용 확정) | `frontend/public/privacy.html`에 수집 항목, 보관 기간, 삭제 범위, 위탁·국외 처리, 문의, 만 14세 미만 가입 불가를 실제 동작에 맞춰 기재. Preview와 Production에서 `[확인 필요]` 없음 확인. 법률 검토는 별도. |
 | 푸시 알림 (로컬) | 통과 (로컬 PostgreSQL + 가짜 발송기) | `backend/tests/test_push.py` 37건(구독 검증·중복 방지·재시도·만료 정리·실제 VAPID 서명과 페이로드 암호화 경로), 프런트 테스트 12건(설정 창, 서비스 워커 처리) |
 | 푸시 알림 (배포·실기기) | 미검증 | VAPID 키·`CRON_SECRET` 설정, 주기 실행기 가동, Android·iPhone 실기기 도착 확인이 남음. `docs/PUSH_NOTIFICATIONS.md`의 "배포 전 확인" |
+| 백업·복원 시험 스크립트 | 통과 (로컬 PostgreSQL 16) | `scripts/backup_restore_drill.sh`: 정상 복원, 같은 DB·비어 있지 않은 DB 거부, 행 수 불일치 감지를 확인. 이 과정에서 확장(`btree_gist`) 누락 문제를 찾아 고침. 절차는 `docs/BACKUP_RESTORE.md` |
+| 운영 DB 백업·복원 | 미검증 | 운영 DB에서 스크립트와 앱 확인 체크리스트를 실행하고 기록 양식을 채우지 않았음. 자동 백업 주기·보관 기간·복구 목표도 미확정 |
+| 모바일 실기기 시험 | 미검증 | `docs/MOBILE_TEST_CHECKLIST.md`를 실제 iOS·Android 기기에서 실행하지 않았음 |
 | 실제 사용자 파일럿 | 미검증 | 참여자·시나리오·동의·피드백 기록 없음 |
 
 ## 확인한 성능·접근성 기초값

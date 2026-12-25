@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - Offline, the home page could show the privacy page: the service worker stored every visited page as `/`.
+- iPhone no longer zooms in when an input is focused (from #26).
 
 ### Fixed
 - Saving returned 500 (`user_documents_pkey`) when a leaked `search_path` had created a second `user_documents` inside schema `cr`: reads used one table and writes the other. Every request now pins `search_path`, app tables are read and written as `public.*`, and rows from the stray tables are moved to `public` once on startup. The stray tables are kept as `cr.*_shadow_backup`; rollback is renaming them back.
@@ -26,6 +27,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Security
 - Subscription endpoints are restricted to HTTPS URLs on known push services so the server cannot be pointed at internal addresses.
+
+### Added
+- `scripts/backup_restore_drill.sh` and `docs/BACKUP_RESTORE.md`: dump the database, restore it into an empty scratch database, and compare row counts and the ledger triggers. Verified locally only; not yet run against production.
+- `docs/MOBILE_TEST_CHECKLIST.md`: real-device checklist for sign-in, offline revisit, multi-device conflict, and layout. Not yet run.
 
 ### Changed
 - The frontend is now built with Vite (React 18, Tailwind CSS 4, lucide-react). The browser no longer downloads Babel, Tailwind, or React from a CDN, and JSX is no longer compiled at runtime. First-party JS is about 251 KB (77 KB gzip); CSS is about 28 KB (6.4 KB gzip).
