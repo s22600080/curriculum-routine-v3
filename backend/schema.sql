@@ -74,3 +74,11 @@ CREATE TABLE IF NOT EXISTS push_sent (
 );
 
 CREATE INDEX IF NOT EXISTS push_sent_time_idx ON push_sent (sent_at);
+
+-- 비밀번호를 잊었을 때 쓰는 복구 코드 (추가 전용 변경). 원문은 저장하지 않는다. 계정마다 하나, 쓰면 새것으로 바뀐다.
+-- 롤백: DROP TABLE recovery_codes;
+CREATE TABLE IF NOT EXISTS recovery_codes (
+    user_id    uuid PRIMARY KEY REFERENCES users (user_id) ON DELETE CASCADE,
+    code_hash  text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);

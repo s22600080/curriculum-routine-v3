@@ -205,3 +205,59 @@ def test_finishing_fully_planned_task_with_reviews_still_saves(client):
     assert r.status_code == 200, r.text
     loaded = client.get("/api/v1/state").json()
     assert "r1" in str(loaded)
+
+
+# ───────── 복구 코드 ─────────
+def test_recovery_code_resets_password_once_and_logs_out_everywhere(client):
+    assert put(client, base_doc(1), key="r-1").status_code == 200
+    assert client.get("/api/v1/auth/recovery-code").json()["created_at"]  # 가입할 때 이미 하나 생긴다
+    assert client.post("/api/v1/auth/recovery-code", json={"password": "wrong-password"}).status_code == 401
+    code = client.post("/api/v1/auth/recovery-code", json={"password": PASSWORD}).json()["recovery_code"]
+    assert len(code) == 23
+    with api.connect() as conn:
+        kept = conn.execute("SELECT code_hash FROM recovery_codes r JOIN users u USING (user_id) WHERE u.username = %s", (client.username,)).fetchone()["code_hash"]
+    assert code.replace("-", "") not in kept
+
+    old = client.headers["Authorization"]
+    anon = TestClient(api.app, raise_server_exceptions=False)
+    bad = anon.post("/api/v1/auth/recover", json={"username": client.username, "code": "AAAAA-AAAAA-AAAAA-AAAAA", "new_password": "brand-new-pass-1"})
+    assert bad.status_code == 401
+    ok = anon.post("/api/v1/auth/recover", json={"username": client.username, "code": " " + code.lower().replace("-", " "), "new_password": "brand-new-pass-1"})
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["recovery_code"] != code
+    assert client.get("/api/v1/state").status_code == 401  # 전에 로그인한 기기는 끊긴다
+    client.headers["Authorization"] = "Bearer " + ok.json()["token"]
+    assert client.headers["Authorization"] != old
+    assert client.get("/api/v1/state").json()["revision"] == 1  # 기록은 그대로다
+    again = anon.post("/api/v1/auth/recover", json={"username": client.username, "code": code, "new_password": "brand-new-pass-2"})
+    assert again.status_code == 401
+    assert anon.post("/api/v1/auth/login", json={"username": client.username, "password": PASSWORD}).status_code == 401
+    assert anon.post("/api/v1/auth/login", json={"username": client.username, "password": "brand-new-pass-1"}).status_code == 200
+    r = client.post("/api/v1/auth/password", json={"current_password": "brand-new-pass-1", "new_password": PASSWORD})
+    assert r.status_code == 200
+
+
+def test_recovery_guessing_is_limited_and_does_not_reveal_accounts(client):
+    anon = TestClient(api.app, raise_server_exceptions=False)
+    ip = {"X-Forwarded-For": "10.9." + str(uuid.uuid4().int % 250) + "." + str(uuid.uuid4().int % 250)}
+    guess = {"code": "AAAAA-AAAAA-AAAAA-AAAAA", "new_password": "whatever-123"}
+    nobody = anon.post("/api/v1/auth/recover", json={"username": "nobody_" + uuid.uuid4().hex[:8], **guess}, headers=ip)
+    first = anon.post("/api/v1/auth/recover", json={"username": client.username, **guess}, headers=ip)
+    assert (nobody.status_code, nobody.json()["message"]) == (first.status_code, first.json()["message"]) == (401, "아이디 또는 복구 코드가 맞지 않아요.")
+    for _ in range(api.LOGIN_FAILURE_LIMIT - 1):
+        anon.post("/api/v1/auth/recover", json={"username": client.username, **guess}, headers=ip)
+    assert anon.post("/api/v1/auth/recover", json={"username": client.username, **guess}, headers=ip).status_code == 429
+
+
+def test_account_delete_removes_recovery_code():
+    if not os.environ.get("DATABASE_URL"):
+        pytest.skip("DATABASE_URL is not set")
+    c = TestClient(api.app)
+    name = "t_" + uuid.uuid4().hex[:12]
+    made = c.post("/api/v1/auth/register", json={"username": name, "password": PASSWORD}, headers={"X-Forwarded-For": "10.8." + str(uuid.uuid4().int % 250) + "." + str(uuid.uuid4().int % 250)}).json()
+    c.headers["Authorization"] = "Bearer " + made["token"]
+    with api.connect() as conn:
+        uid = conn.execute("SELECT user_id FROM users WHERE username = %s", (name,)).fetchone()["user_id"]
+    assert c.request("DELETE", "/api/v1/auth/account", json={"password": PASSWORD}).status_code == 200
+    with api.connect() as conn:
+        assert not conn.execute("SELECT 1 FROM recovery_codes WHERE user_id = %s", (uid,)).fetchone()

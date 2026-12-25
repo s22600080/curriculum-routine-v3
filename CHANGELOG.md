@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Vercel now sends Content-Security-Policy, X-Frame-Options, nosniff, Referrer-Policy, and Permissions-Policy. The account-deletion script moved to its own file so inline scripts can stay blocked.
 
 ### Added
+- Recovery codes: sign-up shows a one-time code that resets a forgotten password without email. Using it signs out every device and issues a new code. Existing accounts can create one in the security dialog. New `recovery_codes` table stores only a hash (additive; rollback is `DROP TABLE recovery_codes`). Attempts share the login failure limit.
 - Terms of service (`/terms.html`), linked from sign-up and the footer.
 
 ### Fixed
