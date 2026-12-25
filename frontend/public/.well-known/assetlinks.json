@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.curriculum.routine",
+      "sha256_cert_fingerprints": ["9C:91:45:96:32:9A:F3:E3:FF:D7:DA:31:74:D3:31:3D:D0:7F:4A:BA:6D:C6:68:9F:26:94:68:E4:F4:75:5A:03"]
+    }
+  }
+]

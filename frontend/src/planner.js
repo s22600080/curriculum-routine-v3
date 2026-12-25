@@ -183,3 +183,25 @@ export function parseUnits(text,fallback){
     return {title,total:Math.min(3000,Math.max(MIN_BLOCK,total||fallback))};
   }).filter(u=>u.title);
 }
+// 꾸준히 이어 온 날 수. 배치된 학습이 없던 날과 공식 휴식일은 끊긴 것으로 치지 않는다.
+export function streak(data,today){
+  const done=new Set(),had=new Set();
+  data.slots.forEach(s=>{if(s.status==='CANCELLED')return;had.add(s.day);if((s.actual||0)>0)done.add(s.day);});
+  if(!done.size)return 0;
+  const first=[...done].sort()[0];
+  let run=0;
+  for(let day=today;day>=first;day=addDays(day,-1)){
+    if(done.has(day))run++;
+    else if(day!==today&&had.has(day)&&!data.rest[day])break;
+  }
+  return run;
+}
+// 타이머로 집중한 시간을 날짜별로 더한다. 설정과 함께 저장되어 서버 표를 바꾸지 않아도 된다.
+const FOCUS_DAYS=90;
+export function addFocus(data,ms,day=serviceToday()){
+  const minutes=Math.min(720,Math.round(ms/60000));
+  if(minutes<1)return;
+  const old=data.settings.focus||{},next={...old,[day]:(Number.isFinite(old[day])?old[day]:0)+minutes};
+  data.settings.focus=Object.fromEntries(Object.entries(next).sort().slice(-FOCUS_DAYS));
+}
+export const focusOn=(data,day)=>{const n=data.settings.focus?.[day];return Number.isFinite(n)?n:0;};

@@ -8,7 +8,10 @@ import {
   AlertCircle, Sun, User, Minus, List, Edit,
 } from 'lucide-react';
 import { currentSubscription, disablePush, enablePush, pushSupported } from './push.js';
-import { addDays, blockSize, calculatePlan, capacity, clone, currentMinute, dateKey, dayIndex, deadlineReport, fixedFor, parseUnits, place, placeAll, remaining, serviceToday, uid } from './planner.js';
+import { addDays, addFocus, blockSize, calculatePlan, capacity, clone, currentMinute, dateKey, dayIndex, deadlineReport, fixedFor, focusOn, parseUnits, place, placeAll, remaining, serviceToday, streak, uid } from './planner.js';
+import { FocusScreen } from './focus.jsx';
+import { native, nativeSnapshot, saveText } from './native.js';
+import { TodayView } from './today.jsx';
 import './styles.css';
 
 
@@ -41,10 +44,11 @@ import './styles.css';
     ];
     const STATUS = {PLANNED:'예정',DONE:'완료',PARTIAL:'일부 완료',MISSED:'미실행',CANCELLED:'취소'};
     const NAV = [
-      {id:'cal',label:'주간 시간표',icon:Calendar},
-      {id:'board',label:'일간 보드',icon:Grid},
-      {id:'plan',label:'계획·설정',icon:Folder},
-      {id:'stats',label:'학습 현황',icon:BarChart2}
+      {id:'today',label:'오늘',icon:CheckCircle},
+      {id:'cal',label:'주간 시간표',short:'시간표',icon:Calendar},
+      {id:'board',label:'일간 보드',short:'보드',icon:Grid},
+      {id:'plan',label:'계획·설정',short:'계획',icon:Folder},
+      {id:'stats',label:'학습 현황',short:'현황',icon:BarChart2}
     ];
     const POLICIES = [
       ['세이브 적립','학습 100% 완료 시 10분 적립. 커리큘럼별·사용자 전체 상한은 각각 240분입니다.'],
@@ -179,8 +183,9 @@ import './styles.css';
           {location.protocol==='file:'&&<p role="alert" className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs leading-5 text-amber-900">파일을 직접 열면 서버에 연결할 수 없어 로그인할 수 없어요. <a className="underline" href="https://curriculum-routine-v3.vercel.app/">배포 주소</a>에서 열어 주세요.</p>}
           <label className="grid gap-1 text-xs text-muted">아이디 (영문 소문자·숫자·_, 2~20자)<input className="rounded-lg border border-line px-3 py-2 text-sm text-ink" value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username" required minLength={2} maxLength={20}/></label>
           <label className="grid gap-1 text-xs text-muted">비밀번호 (8자 이상)<input type="password" className="rounded-lg border border-line px-3 py-2 text-sm text-ink" value={password} onChange={e=>setPassword(e.target.value)} autoComplete={mode==='login'?'current-password':'new-password'} required minLength={8}/></label>
+          {mode==='register'&&<label className="flex min-h-11 items-center gap-2 text-xs text-ink"><input type="checkbox" required className="h-5 w-5"/>만 14세 이상이고 개인정보 처리방침을 확인했어요</label>}
           {error&&<p role="alert" className="text-xs text-red-700">{error}</p>}
-          <button type="submit" disabled={busy} className="w-full rounded-lg bg-brand text-white py-2 text-sm font-semibold">{mode==='login'?'로그인':'가입하고 시작하기'}</button>
+          <button type="submit" disabled={busy} className="w-full rounded-lg bg-brand text-white py-3 text-sm font-semibold">{mode==='login'?'로그인':'가입하고 시작하기'}</button>
           <button type="button" className="w-full text-xs text-brand hover:underline" onClick={()=>{setMode(mode==='login'?'register':'login');setError('');}}>{mode==='login'?'계정이 없나요? 가입하기':'이미 계정이 있나요? 로그인'}</button>
           <a href="/privacy.html" className="block text-center text-[11px] text-muted hover:underline">개인정보 처리방침</a>
         </form>
@@ -282,6 +287,25 @@ import './styles.css';
       </div>;
     }
 
+    // 앱에서는 서버를 거치지 않고 휴대폰이 직접 알린다
+    function NativeReminder(){
+      const read=()=>{try{return JSON.parse(native().reminder());}catch(e){return {on:false,blocked:false,exact:true};}};
+      const [state,setState]=useState(read);
+      const [widget,setWidget]=useState('');
+      useEffect(()=>{
+        const on=()=>setState(read());
+        ['routine:reminder','focus'].forEach(n=>window.addEventListener(n,on));
+        return()=>['routine:reminder','focus'].forEach(n=>window.removeEventListener(n,on));
+      },[]);
+      return <div className="space-y-4">
+        <label className="flex min-h-14 items-center justify-between gap-4 text-sm"><span>학습 시작 전에 알려 주기<span className="mt-1 block text-xs text-muted">시작 5~15분 전에 이 휴대폰에서 울려요.</span></span><input type="checkbox" role="switch" className="h-7 w-7 shrink-0" checked={state.on} onChange={e=>native().setReminder(e.target.checked)}/></label>
+        {state.blocked&&<p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">휴대폰 설정에서 이 앱의 알림이 꺼져 있어요. 설정에서 허용한 뒤 다시 켜 주세요.</p>}
+        {!state.exact&&<div className="space-y-2 rounded-lg bg-paper p-3 text-xs leading-5 text-muted"><p>타이머가 끝나는 알림이 몇 분 늦을 수 있어요. 휴대폰에서 ‘알람 및 리마인더’를 허용하면 제시간에 울려요.</p><Button className="min-h-11 w-full" onClick={()=>native().askExact()}>제시간에 울리게 허용하기</Button></div>}
+        <Button className="min-h-12 w-full" onClick={()=>setWidget(native().addWidget()?'':'홈 화면을 길게 누르고 위젯 목록에서 커리큘럼 루틴을 골라 주세요.')}>홈 화면에 오늘 할 일 놓기</Button>
+        {widget&&<p role="status" className="text-xs text-muted">{widget}</p>}
+      </div>;
+    }
+
     function DeleteAccountForm(){
       const [password,setPassword]=useState('');
       const [error,setError]=useState('');
@@ -318,7 +342,7 @@ import './styles.css';
         }catch(e){initial.current=createInitial();}
       }
       const [data,setData]=useState(initial.current);
-      const [view,setView]=useState('cal');
+      const [view,setView]=useState('today');
       const [week,setWeek]=useState(weekStart(serviceToday()));
       const [selectedDay,setSelectedDay]=useState(serviceToday());
       const [query,setQuery]=useState('');
@@ -328,6 +352,8 @@ import './styles.css';
       const [toast,setToast]=useState('');
       const [undo,setUndo]=useState(null);
       const [settingsTab,setSettingsTab]=useState('curricula');
+      const [focus,setFocus]=useState(false);
+      const [,refresh]=useState(0);
       const [storageError,setStorageError]=useState(false);
       const [token,setToken]=useState(()=>localStorage.getItem(TOKEN));
       const [sync,setSync]=useState('idle');
@@ -389,7 +415,7 @@ import './styles.css';
           if(neverSaved&&!body.data){serverRev.current=0;setSync('pending');pushState();return;}
           if(neverSaved){backupSet(local);conflictRev.current=serverRevision;serverRev.current=null;setData(body.data);setSync('conflict');return;}
           if(!pending){
-            if(body.data){serverRev.current=serverRevision;baseSet(serverRevision);setData(body.data);setSync('saved');}
+            if(body.data){const same=serverRev.current===serverRevision&&local.revision===serverRevision;serverRev.current=serverRevision;baseSet(serverRevision);if(!same)setData(body.data);setSync('saved');}
             else{serverRev.current=0;setData(createInitial());setSync('pending');}
           }else if(serverRevision===base){
             serverRev.current=base;setSync('pending');pushState();
@@ -431,6 +457,11 @@ import './styles.css';
         syncBusy.current=false;
         if(again&&latest.current.revision!==serverRev.current)pushState();
       }
+      useEffect(()=>{
+        if(!toast)return;
+        const t=setTimeout(()=>setToast(''),6000);
+        return()=>clearTimeout(t);
+      },[toast]);
       useEffect(()=>{loadState();},[token]);
       useEffect(()=>{
         if(sync!=='retry'&&sync!=='offline')return;
@@ -439,6 +470,35 @@ import './styles.css';
       },[sync]);
       useEffect(()=>{pushState();},[data]);
       useEffect(()=>{const on=()=>{if(serverRev.current===null)loadState();else pushState();};window.addEventListener('online',on);return()=>window.removeEventListener('online',on);},[]);
+      // 다른 기기에서 바꾼 것을 다시 열 때마다 받아 온다. 오래 열어 둔 화면이 옛 계획으로 충돌을 만들지 않게 한다.
+      useEffect(()=>{
+        const on=()=>{
+          if(document.visibilityState!=='visible')return;
+          refresh(n=>n+1);
+          if(serverRev.current!==null&&!syncBusy.current&&latest.current.revision===serverRev.current)loadState();
+        };
+        document.addEventListener('visibilitychange',on);
+        return()=>document.removeEventListener('visibilitychange',on);
+      },[]);
+      // 위젯이나 알림에서 온 주소: ?slot=일정, ?view=화면, ?focus=1
+      useEffect(()=>{
+        if(!token||!location.search)return;
+        const q=new URLSearchParams(location.search);
+        if(NAV.some(n=>n.id===q.get('view')))setView(q.get('view'));
+        if(q.get('new')==='task')setModal({type:'task'});
+        if(q.get('focus')&&latest.current.session)setFocus(true);
+        else if(latest.current.slots.some(s=>s.id===q.get('slot')))setModal({type:'slot',id:q.get('slot')});
+        history.replaceState(null,'',location.pathname);
+      },[token]);
+      // 앱: 위젯과 알림에 오늘 할 일을 알리고, 뒤로 가기로 창을 닫는다
+      useEffect(()=>{native()?.sync(JSON.stringify(token?nativeSnapshot(data,addDays(today,-1),addDays(today,14)):{slots:[],session:null}));},[data,token,today]);
+      const canBack=!!token&&(focus||!!modal||mobile||view!=='today');
+      useEffect(()=>{native()?.canBack(canBack);},[canBack]);
+      useEffect(()=>{
+        const on=()=>{if(focus)setFocus(false);else if(modal)setModal(null);else if(mobile)setMobile(false);else setView('today');};
+        window.addEventListener('routine:back',on);
+        return()=>window.removeEventListener('routine:back',on);
+      },[focus,modal,mobile]);
       function hasUnsynced(){
         if(localStorage.getItem(CONFLICT_KEY))return true;
         const base=serverRev.current??baseGet();
@@ -479,6 +539,9 @@ import './styles.css';
       const actual=weekly.reduce((a,s)=>a+(s.actual||0),0);
       const percent=planned?Math.round(actual/planned*100):0;
       const pending=data.slots.filter(s=>s.status==='PLANNED'&&(s.day<today||(s.day===today&&s.start+s.dur<currentMinute(today))));
+      const thisWeekSlots=data.slots.filter(s=>s.day>=weekStart(today)&&s.day<=addDays(weekStart(today),6)&&s.status!=='CANCELLED');
+      const thisWeek=Math.round(thisWeekSlots.reduce((a,s)=>a+(s.actual||0),0)/(thisWeekSlots.reduce((a,s)=>a+s.dur,0)||1)*100);
+      const nextDay=data.slots.filter(s=>s.day>today&&s.status==='PLANNED').reduce((m,s)=>!m||s.day<m?s.day:m,'');
       const activeSlot=data.session&&data.slots.find(s=>s.id===data.session.slotId);
       const shown=s=>{
         const t=taskOf(s);
@@ -498,17 +561,20 @@ import './styles.css';
       }
       function startSession(slot){
         if(data.session&&data.session.slotId!==slot.id){notify('다른 학습의 세션이 진행 중이에요. 먼저 종료해 주세요.');return;}
-        mutate(d=>{d.session={slotId:slot.id,elapsed:0,started:Date.now(),running:true};},'학습 타이머를 시작했어요.',true);
+        mutate(d=>{d.session={slotId:slot.id,elapsed:0,started:Date.now(),running:true};});
+        setFocus(true);native()?.askNotify();
         const url=taskOf(slot)?.url;
         if(url)window.open(url,'_blank','noopener,noreferrer');
       }
+      const toggleTimer=()=>mutate(d=>{const s=d.session;if(s.running)s.elapsed+=Date.now()-s.started;s.running=!s.running;s.started=Date.now();},null,true);
+      const stopTimer=message=>mutate(d=>{addFocus(d,sessionMs(d.session));d.session=null;},message,true);
       function record(slotId,rate,difficulty){
         mutate(d=>{
           const s=d.slots.find(x=>x.id===slotId),task=d.tasks.find(t=>t.id===s.task);
           if(s.status!=='PLANNED')throw new Error('이미 기록한 학습이에요.');
           const done=rate===1?s.dur:Math.round(s.dur*rate/5)*5;
           s.actual=done;s.status=done===s.dur?'DONE':done>0?'PARTIAL':'MISSED';s.difficulty=difficulty;
-          if(d.session?.slotId===s.id){s.sessionMinutes=Math.round(sessionMs(d.session)/60000);d.session=null;}
+          if(d.session?.slotId===s.id){addFocus(d,sessionMs(d.session));d.session=null;}
           if(s.kind==='study'){
             const left=s.dur-done;
             if(left>=10)place(d,s.task,left,addDays(s.day>today?s.day:today,1),{parent:s.id});
@@ -571,10 +637,8 @@ import './styles.css';
         },'일정을 이동하고 시간을 고정했어요.');
       }
       function download(source=data){
-        const url=URL.createObjectURL(new Blob([JSON.stringify(source,null,2)],{type:'application/json'}));
-        const a=document.createElement('a');a.href=url;a.download=`커리큘럼-루틴-${today}.json`;a.click();
-        setTimeout(()=>URL.revokeObjectURL(url),1000);
-        notify('백업 파일을 내보냈어요.');
+        saveText(`커리큘럼-루틴-${today}.json`,JSON.stringify(source,null,2));
+        if(!native())notify('백업 파일을 내보냈어요.');
       }
       async function importFile(event){
         const file=event.target.files?.[0];event.target.value='';if(!file)return;
@@ -784,7 +848,7 @@ import './styles.css';
           e.preventDefault();const f=new FormData(e.currentTarget);
           const settings={cap:+f.get('cap'),weekend:+f.get('weekend'),start:minutes(f.get('start')),end:minutes(f.get('end')),break:+f.get('break'),max:+f.get('max'),days:Array.from({length:7},(_,i)=>+f.get('day'+i)||0)};
           if(settings.end-settings.start<60){notify('학습 가능 시간을 1시간 이상으로 설정해 주세요.');return;}
-          mutate(d=>{d.settings=settings;},'설정을 저장했어요. 자동 배치를 눌러 변경안을 확인해 주세요.');
+          mutate(d=>{d.settings={...d.settings,...settings};},'설정을 저장했어요. 자동 배치를 눌러 변경안을 확인해 주세요.');
         }
         return <form onSubmit={submit} className="bg-white border border-line rounded-xl p-5 space-y-4">
           <h2 className="font-semibold">학습 가능 시간</h2>
@@ -920,7 +984,7 @@ import './styles.css';
           {slot.status==='PLANNED'?<>
             <div className="rounded-xl bg-paper p-4">
               <div className="flex justify-between items-center"><h3 className="text-xs font-medium">집중 학습 세션</h3><span className="text-xs text-muted">예정 {slot.dur}분</span></div>
-              {session?<><Elapsed session={data.session}>{ms=><><div className="my-5 text-center text-4xl font-semibold tabular-nums">{clockText(ms)}</div>{ms>slot.dur*3*60000&&<p className="text-xs text-amber-800 mb-3">예정 시간의 3배가 지났어요. 계속 학습 중인지 확인해 주세요.</p>}</>}</Elapsed><div className="flex gap-2"><Button className="flex-1" icon={data.session.running?Pause:Play} onClick={()=>mutate(d=>{const s=d.session;if(s.running)s.elapsed+=Date.now()-s.started;s.running=!s.running;s.started=Date.now();},null,true)}>{data.session.running?'일시정지':'재개'}</Button><Button className="flex-1" onClick={()=>mutate(d=>{d.session=null;},'타이머를 종료했어요. 아래에서 결과를 직접 기록해 주세요.',true)}>타이머 종료</Button></div></>:<Button primary className="mt-4 w-full" icon={Play} onClick={()=>startSession(slot)}>{task.url?'자료 열고 학습 시작':'타이머로 학습 시작'}</Button>}
+              {session?<><Elapsed session={data.session}>{ms=><><div className="my-5 text-center text-4xl font-semibold tabular-nums">{clockText(ms)}</div>{ms>slot.dur*3*60000&&<p className="text-xs text-amber-800 mb-3">예정 시간의 3배가 지났어요. 계속 학습 중인지 확인해 주세요.</p>}</>}</Elapsed><div className="flex gap-2"><Button className="flex-1" icon={data.session.running?Pause:Play} onClick={toggleTimer}>{data.session.running?'일시정지':'재개'}</Button><Button className="flex-1" onClick={()=>stopTimer('타이머를 종료했어요. 아래에서 결과를 직접 기록해 주세요.')}>타이머 종료</Button></div></>:<Button primary className="mt-4 w-full" icon={Play} onClick={()=>startSession(slot)}>{task.url?'자료 열고 학습 시작':'타이머로 학습 시작'}</Button>}
               <p className="mt-3 text-[10px] leading-5 text-muted">경과 시간은 참고용이에요. 완료 여부는 직접 기록해 주세요.</p>
             </div>
             <div><h3 className="text-xs font-semibold mb-3">얼마나 진행하셨나요?</h3><div className="grid grid-cols-5 gap-1.5">{[[1,'완료'],[.75,'75%'],[.5,'50%'],[.25,'25%'],[0,'못 했어요']].map(([value,label])=><button key={value} type="button" onClick={()=>setRate(value)} aria-pressed={rate===value} className={`rounded-lg border py-2.5 text-[11px] ${rate===value?'bg-[#f1ebfc] border-brand text-brand':'border-line text-muted hover:bg-paper'}`}>{label}</button>)}</div></div>
@@ -1043,7 +1107,7 @@ import './styles.css';
         if(modal.type==='logout')return <Modal {...shared} title="저장되지 않은 변경이 있어요" description="지금 로그아웃하면 서버에 저장되지 않은 변경이 이 기기에서 지워지고 되돌릴 수 없어요.">
           <div className="space-y-3"><Button className="w-full" icon={Download} onClick={exportUnsynced}>먼저 백업 파일로 내보내기</Button><div className="flex gap-3"><Button className="flex-1" onClick={close}>취소</Button><Button className="flex-1 !text-red-700" onClick={()=>logout(modal.everywhere)}>그래도 로그아웃</Button></div></div>
         </Modal>;
-        if(modal.type==='notifications')return <Modal {...shared} title="알림" description="일정이 시작되기 전에 이 기기로 알려 드려요."><PushSettings/></Modal>;
+        if(modal.type==='notifications')return <Modal {...shared} title="알림" description="일정이 시작되기 전에 이 기기로 알려 드려요.">{native()?<NativeReminder/>:<PushSettings/>}</Modal>;
         if(modal.type==='security')return <Modal {...shared} title="보안 · 로그인 기기" description="로그인된 기기를 확인하고, 필요하면 로그아웃하거나 비밀번호를 바꿀 수 있어요."><SecurityPanel onLogoutAll={()=>requestLogout(true)}/></Modal>;
         if(modal.type==='deleteAccount')return <Modal {...shared} title="계정을 삭제할까요?" description="계정과 모든 학습 데이터가 영구 삭제되며 되돌릴 수 없어요."><DeleteAccountForm/></Modal>;
         if(modal.type==='reset')return <Modal {...shared} title="모든 학습 데이터를 지울까요?" description="커리큘럼, 학습, 일정, 기록, 세이브가 모두 삭제됩니다. 직전 상태는 되돌리기로 복구할 수 있어요.">
@@ -1080,16 +1144,16 @@ import './styles.css';
             </div>
           </header>
 
-          <div className="p-4 sm:p-7 lg:p-7 xl:px-8 max-w-[1700px] mx-auto">
+          <div className="p-4 pb-28 sm:p-7 sm:pb-28 lg:pb-7 xl:px-8 max-w-[1700px] mx-auto">
             {sync==='retry'&&<div role="alert" className="mb-4 p-3 border border-red-200 bg-red-50 rounded-lg text-xs text-red-800">아직 서버에 저장하지 못했어요. 이 기기에는 남아 있고, 15초마다 다시 저장해 볼게요.</div>}
             {storageError&&<div role="alert" className="mb-4 p-3 border border-red-200 bg-red-50 rounded-lg text-xs text-red-800">브라우저에 저장하지 못했어요. 데이터 백업에서 JSON 파일을 내보내 주세요.</div>}
             {sync==='conflict'&&<div role="alert" className="mb-4 p-3 border border-amber-200 bg-amber-50 rounded-lg text-xs text-amber-900 flex flex-wrap items-center gap-3">다른 기기에서 먼저 바뀌어서 이 기기의 변경이 아직 저장되지 않았어요. 변경 내용은 이 기기에 백업되어 있어요. <button type="button" className="rounded-md bg-white border border-amber-300 px-2 py-1 font-semibold" onClick={()=>restoreLocal()}>내 변경 복원</button><button type="button" className="rounded-md bg-white border border-amber-300 px-2 py-1 font-semibold" onClick={()=>keepServer()}>서버 버전 사용 (내 변경 버림)</button></div>}
             <div className="flex flex-wrap justify-between items-start gap-4">
-              <div><div className="flex items-center gap-2"><h1 className="text-[24px] sm:text-[26px] font-semibold tracking-tight leading-snug">{NAV.find(n=>n.id===view)?.label}</h1><span className="text-[10px] px-2 py-1 border border-[#e3dbf3] text-brand rounded-full bg-[#f6f2fc]">나의 루틴</span></div><p className="text-xs text-muted mt-2">무리하지 않고, 멈추지 않고. 나만의 속도로 쌓아 가세요.</p></div>
+              <div><div className="flex items-center gap-2"><h1 className="text-[24px] sm:text-[26px] font-semibold tracking-tight leading-snug">{NAV.find(n=>n.id===view)?.label}</h1><span className="hidden sm:inline text-[10px] px-2 py-1 border border-[#e3dbf3] text-brand rounded-full bg-[#f6f2fc]">나의 루틴</span></div><p className="text-xs text-muted mt-1">{view==='today'?`${shortDate(today)} ${DAY_NAMES[dayIndex(today)]}요일`:'무리하지 않고, 멈추지 않고.'}</p></div>
               <div className="flex gap-2"><Button icon={RefreshCw} onClick={openPreview}>자동 배치</Button><Button primary icon={Plus} onClick={()=>setModal({type:'task'})}>학습 추가</Button></div>
             </div>
 
-            <section className="grid grid-cols-2 md:grid-cols-4 mt-6 rounded-xl border border-line bg-white shadow-panel overflow-hidden" aria-label="이번 주 핵심 지표">
+            {view!=='today'&&<><section className={`${view==='stats'?'grid':'hidden md:grid'} grid-cols-2 md:grid-cols-4 mt-6 rounded-xl border border-line bg-white shadow-panel overflow-hidden`} aria-label="이번 주 핵심 지표">
               {[
                 {label:'이번 주 학습',value:nf(planned),unit:'분',sub:`${weekly.length}개의 학습 일정`,icon:Calendar},
                 {label:'완료한 학습',value:nf(actual),unit:'분',sub:`${weekly.filter(s=>s.status==='DONE').length}개 일정 완료`,icon:CheckCircle},
@@ -1112,10 +1176,11 @@ import './styles.css';
               </div>
             </div>
 
-            {activeSlot&&<div className="mb-4 rounded-xl border border-[#dcd1ef] bg-[#f5f1fc] px-4 py-3 flex flex-wrap items-center gap-3"><span className="w-2 h-2 rounded-full bg-brand"/><button type="button" onClick={()=>setModal({type:'slot',id:activeSlot.id})} className="text-xs font-medium text-brand hover:underline">{taskOf(activeSlot)?.title}</button><span className="text-sm font-semibold tabular-nums text-brand ml-auto"><Elapsed session={data.session}>{clockText}</Elapsed></span><IconButton icon={data.session.running?Pause:Play} label={data.session.running?'타이머 일시정지':'타이머 재개'} onClick={()=>mutate(d=>{if(d.session.running)d.session.elapsed+=Date.now()-d.session.started;d.session.running=!d.session.running;d.session.started=Date.now();},null,true)}/></div>}
+            </>}
+            {activeSlot&&view!=='today'&&<div className="mb-4 rounded-xl border border-[#dcd1ef] bg-[#f5f1fc] px-4 py-3 flex flex-wrap items-center gap-3"><span className="w-2 h-2 rounded-full bg-brand"/><button type="button" onClick={()=>setFocus(true)} className="min-h-11 text-xs font-medium text-brand hover:underline">{taskOf(activeSlot)?.title}</button><span className="text-sm font-semibold tabular-nums text-brand ml-auto"><Elapsed session={data.session}>{clockText}</Elapsed></span><IconButton icon={data.session.running?Pause:Play} label={data.session.running?'타이머 일시정지':'타이머 재개'} onClick={toggleTimer}/></div>}
 
-            {view==='cal'&&!data.curricula.some(c=>!c.archived)&&<div className="mb-5"><EmptyState title="배울 것부터 적어 보세요" text="과목 이름과 단원 목록만 적으면 매일 할 만큼 나누어 시간표에 넣어 드려요." action="첫 커리큘럼 만들기" onClick={()=>setModal({type:'curriculum'})}/></div>}
-            {view==='cal'?<div className="grid xl:grid-cols-[minmax(0,1fr)_248px] gap-5 items-start"><CalendarView/><RightPanel/></div>:view==='board'?<BoardView/>:view==='plan'?<PlanView/>:<StatsView/>}
+            {(view==='cal'||view==='today')&&!data.curricula.some(c=>!c.archived)&&<div className={view==='today'?'mt-6':'mb-5'}><EmptyState title="배울 것부터 적어 보세요" text="과목 이름과 단원 목록만 적으면 매일 할 만큼 나누어 시간표에 넣어 드려요." action="첫 커리큘럼 만들기" onClick={()=>setModal({type:'curriculum'})}/></div>}
+            {view==='today'?data.curricula.some(c=>!c.archived)&&<div className="mt-6"><TodayView slots={todaySlots} now={currentMinute(today)} taskOf={taskOf} courseOf={courseOf} statusText={STATUS} streak={streak(data,today)} focus={focusOn(data,today)} percent={thisWeek} overdue={pending.filter(s=>s.day<today).length} activeId={activeSlot?.id} next={nextDay&&shortDate(nextDay)} onOpen={s=>setModal({type:'slot',id:s.id})} onStart={startSession} onFocus={()=>setFocus(true)} onAdd={()=>setModal({type:'task'})} onTidy={()=>setModal({type:'shutdown'})}/></div>:view==='cal'?<div className="grid xl:grid-cols-[minmax(0,1fr)_248px] gap-5 items-start"><CalendarView/><RightPanel/></div>:view==='board'?<BoardView/>:view==='plan'?<PlanView/>:<StatsView/>}
 
             <footer className="mt-6 flex flex-wrap gap-2 justify-between text-[10px] text-muted">
               <span>오늘의 작은 실천이 내일의 실력이 됩니다.</span><button type="button" className="hover:text-brand flex items-center gap-1" onClick={()=>setModal({type:'policies'})}><Lock className="w-2.5 h-2.5" aria-hidden="true"/>서버 저장 · v3</button>
@@ -1123,12 +1188,14 @@ import './styles.css';
             </footer>
           </div>
         </main>
+        <nav aria-label="하단 메뉴" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"><ul className="mx-auto grid max-w-lg grid-cols-5">{NAV.map(({id,label,short,icon:Icon})=><li key={id}><button type="button" onClick={()=>goTo(id)} aria-label={label} aria-current={view===id?'page':undefined} className={`flex min-h-15 w-full flex-col items-center justify-center gap-1 text-xs ${view===id?'font-semibold text-brand':'text-muted'}`}><Icon className="h-5 w-5" aria-hidden="true"/>{short||label}</button></li>)}</ul></nav>
         <input ref={fileRef} type="file" accept=".json,application/json" className="hidden" aria-label="학습 백업 파일 선택" onChange={importFile}/>
         {modal&&<React.Fragment key={`${modal.type}:${modal.id||modal.edit?.id||''}`}><ModalContent/></React.Fragment>}
-        {toast&&<div role="status" aria-live="polite" className="fixed z-[70] bottom-5 left-1/2 -translate-x-1/2 max-w-[calc(100%-32px)] w-max rounded-xl bg-[#30283f] shadow-lg px-4 py-3 text-xs text-white flex items-start gap-2"><CheckCircle className="w-4 h-4 shrink-0 text-[#c9b5f4]" aria-hidden="true"/><span className="leading-5">{toast}</span><button type="button" aria-label="알림 닫기" className="ml-2 p-0.5 hover:text-[#c9b5f4]" onClick={()=>setToast('')}><X className="w-3.5 h-3.5" aria-hidden="true"/></button></div>}
+        {focus&&activeSlot&&<FocusScreen session={data.session} elapsedMs={sessionMs} minutes={activeSlot.dur} title={`${activeSlot.kind==='review'?'복습 · ':''}${taskOf(activeSlot)?.title}`} course={courseOf(activeSlot).name} url={taskOf(activeSlot)?.url} onToggle={toggleTimer} onFinish={()=>{if(data.session.running)toggleTimer();setFocus(false);setModal({type:'slot',id:activeSlot.id});}} onStop={()=>{setFocus(false);stopTimer('타이머를 껐어요. 집중한 시간은 남겨 두었어요.');}} onClose={()=>setFocus(false)}/>}
+        {toast&&<div role="status" aria-live="polite" className="fixed z-[70] bottom-24 lg:bottom-5 left-1/2 -translate-x-1/2 max-w-[calc(100%-32px)] w-max rounded-xl bg-[#30283f] shadow-lg px-4 py-3 text-xs text-white flex items-start gap-2"><CheckCircle className="w-4 h-4 shrink-0 text-[#c9b5f4]" aria-hidden="true"/><span className="leading-5">{toast}</span><button type="button" aria-label="알림 닫기" className="ml-2 p-0.5 hover:text-[#c9b5f4]" onClick={()=>setToast('')}><X className="w-3.5 h-3.5" aria-hidden="true"/></button></div>}
       </div>;
     }
-    if(import.meta.env.PROD&&'serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js');
+    if(import.meta.env.PROD&&!native()&&'serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js');
     if (!import.meta.env.VITEST) createRoot(document.getElementById('root')).render(<App/>);
 
     export { App, PushSettings };
