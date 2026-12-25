@@ -39,11 +39,11 @@ self.addEventListener("fetch", (event) => {
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put("/", copy));
+            caches.open(CACHE_NAME).then((cache) => cache.put(url.pathname, copy));
           }
           return response;
         })
-        .catch(async () => (await caches.match(request)) || caches.match("/")),
+        .catch(async () => (await caches.match(url.pathname)) || caches.match("/")),
     );
     return;
   }

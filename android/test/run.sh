@@ -3,6 +3,10 @@
 set -u
 OUT=$1; APKS=$2; mkdir -p "$OUT"
 adb root; adb wait-for-device; sleep 3 # 앱 밖에서 알림 시각을 흉내 내려면 필요하다
+# 막 켜진 가상 기기는 구글 앱 갱신으로 바빠서 화면이 멈춘다. 필요 없는 것을 끄고 잠잠해질 때까지 기다린다.
+adb shell settings put global hide_error_dialogs 1
+for p in com.android.vending com.google.android.googlequicksearchbox com.google.android.youtube com.google.android.apps.photos; do adb shell pm disable-user --user 0 $p >/dev/null 2>&1; done
+for i in $(seq 1 36); do sleep 5; l=$(adb shell cat /proc/loadavg | cut -d. -f1); [ "${l:-9}" -lt 3 ] && break; done; echo "load $l"
 adb install -r "$APKS"/debug.apk || exit 1
 adb reverse tcp:8000 tcp:8000
 node android/test/device.mjs "$OUT"; r=$?

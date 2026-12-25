@@ -23,6 +23,7 @@ function appServiceWorker() {
             "/manifest.webmanifest",
             "/icon.svg",
             "/privacy.html",
+            "/terms.html",
             ...assets.map((file) => `/${file}`),
           ]),
         );

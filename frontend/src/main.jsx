@@ -183,11 +183,11 @@ import './styles.css';
           {location.protocol==='file:'&&<p role="alert" className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs leading-5 text-amber-900">파일을 직접 열면 서버에 연결할 수 없어 로그인할 수 없어요. <a className="underline" href="https://curriculum-routine-v3.vercel.app/">배포 주소</a>에서 열어 주세요.</p>}
           <label className="grid gap-1 text-xs text-muted">아이디 (영문 소문자·숫자·_, 2~20자)<input className="rounded-lg border border-line px-3 py-2 text-sm text-ink" value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username" required minLength={2} maxLength={20}/></label>
           <label className="grid gap-1 text-xs text-muted">비밀번호 (8자 이상)<input type="password" className="rounded-lg border border-line px-3 py-2 text-sm text-ink" value={password} onChange={e=>setPassword(e.target.value)} autoComplete={mode==='login'?'current-password':'new-password'} required minLength={8}/></label>
-          {mode==='register'&&<label className="flex min-h-11 items-center gap-2 text-xs text-ink"><input type="checkbox" required className="h-5 w-5"/>만 14세 이상이고 개인정보 처리방침을 확인했어요</label>}
+          {mode==='register'&&<label className="flex min-h-11 items-center gap-2 text-xs text-ink"><input type="checkbox" required className="h-5 w-5"/>만 14세 이상이고 이용약관과 개인정보 처리방침에 동의해요</label>}
           {error&&<p role="alert" className="text-xs text-red-700">{error}</p>}
           <button type="submit" disabled={busy} className="w-full rounded-lg bg-brand text-white py-3 text-sm font-semibold">{mode==='login'?'로그인':'가입하고 시작하기'}</button>
           <button type="button" className="w-full text-xs text-brand hover:underline" onClick={()=>{setMode(mode==='login'?'register':'login');setError('');}}>{mode==='login'?'계정이 없나요? 가입하기':'이미 계정이 있나요? 로그인'}</button>
-          <a href="/privacy.html" className="block text-center text-[11px] text-muted hover:underline">개인정보 처리방침</a>
+          <p className="flex justify-center gap-4 text-[11px] text-muted"><a href="/terms.html" className="hover:underline">이용약관</a><a href="/privacy.html" className="hover:underline">개인정보 처리방침</a></p>
         </form>
       </div>;
     }
@@ -1184,7 +1184,7 @@ import './styles.css';
 
             <footer className="mt-6 flex flex-wrap gap-2 justify-between text-[10px] text-muted">
               <span>오늘의 작은 실천이 내일의 실력이 됩니다.</span><button type="button" className="hover:text-brand flex items-center gap-1" onClick={()=>setModal({type:'policies'})}><Lock className="w-2.5 h-2.5" aria-hidden="true"/>서버 저장 · v3</button>
-              <button type="button" className="hover:text-brand" onClick={()=>requestLogout()}>로그아웃</button><button type="button" className="hover:text-brand" onClick={()=>setModal({type:'notifications'})}>알림</button><button type="button" className="hover:text-brand" onClick={()=>setModal({type:'security'})}>보안·기기</button><a href="/privacy.html" className="hover:text-brand">개인정보 처리방침</a><button type="button" className="hover:text-red-700" onClick={()=>setModal({type:'deleteAccount'})}>계정 삭제</button>
+              <button type="button" className="hover:text-brand" onClick={()=>requestLogout()}>로그아웃</button><button type="button" className="hover:text-brand" onClick={()=>setModal({type:'notifications'})}>알림</button><button type="button" className="hover:text-brand" onClick={()=>setModal({type:'security'})}>보안·기기</button><a href="/terms.html" className="hover:text-brand">이용약관</a><a href="/privacy.html" className="hover:text-brand">개인정보 처리방침</a><button type="button" className="hover:text-red-700" onClick={()=>setModal({type:'deleteAccount'})}>계정 삭제</button>
             </footer>
           </div>
         </main>
