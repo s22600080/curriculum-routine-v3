@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { addDays, blockSize, calculatePlan, capacity, deadlineReport, fixedFor, parseUnits, placeAll, remaining, serviceToday } from "../src/planner.js";
+import { addDays, addFocus, blockSize, calculatePlan, capacity, deadlineReport, fixedFor, focusOn, parseUnits, placeAll, remaining, serviceToday, streak } from "../src/planner.js";
+import { nativeSnapshot } from "../src/native.js";
 
 const today = serviceToday();
 const base = (over = {}) => ({
@@ -99,5 +100,33 @@ describe("단원 목록 읽기", () => {
       { title: "1장 함수", total: 90 }, { title: "2장 극한", total: 120 }, { title: "3장 미분", total: 60 },
       { title: "적분", total: 90 }, { title: "1시간 집중 연습", total: 60 }, { title: "2024 기출", total: 60 },
     ]);
+  });
+});
+
+describe('이어 온 날과 집중 시간',()=>{
+  const base=(slots,rest={})=>({slots,rest,settings:{}});
+  const s=(day,actual,status=actual?'DONE':'MISSED')=>({day,actual,status});
+  it('배치가 없던 날과 휴식일은 끊지 않고, 못 한 날은 끊는다',()=>{
+    expect(streak(base([s('2026-01-01',10),s('2026-01-03',10),s('2026-01-04',10)]),'2026-01-05')).toBe(3);
+    expect(streak(base([s('2026-01-01',10),s('2026-01-02',0),s('2026-01-03',10)]),'2026-01-03')).toBe(1);
+    expect(streak(base([s('2026-01-01',10),s('2026-01-02',0,'PLANNED'),s('2026-01-03',10)],{'2026-01-02':60}),'2026-01-03')).toBe(2);
+    expect(streak(base([s('2026-01-01',10),s('2026-01-02',0,'PLANNED')]),'2026-01-02')).toBe(1);
+    expect(streak(base([]),'2026-01-02')).toBe(0);
+  });
+  it('집중 시간을 날짜별로 더하고 90일만 남긴다',()=>{
+    const d=base([]);
+    addFocus(d,20000,'2026-01-01');expect(d.settings.focus).toBeUndefined();
+    addFocus(d,25*60000,'2026-01-01');addFocus(d,5*60000,'2026-01-01');
+    expect(focusOn(d,'2026-01-01')).toBe(30);expect(focusOn(d,'2026-01-02')).toBe(0);
+    for(let i=0;i<100;i++)addFocus(d,60000,addDays('2026-02-01',i));
+    expect(Object.keys(d.settings.focus).length).toBe(90);
+  });
+  it('앱에는 필요한 날의 일정과 타이머 끝나는 때만 보낸다',()=>{
+    const d={curricula:[{id:'c',color:'#123456'}],tasks:[{id:'t',cur:'c',title:'함수'}],session:{slotId:'a',elapsed:60000,started:1000000,running:true},
+      slots:[{id:'a',task:'t',day:'2026-01-02',start:600,dur:30,kind:'study',status:'PLANNED'},{id:'b',task:'t',day:'2026-01-02',start:540,dur:10,kind:'review',status:'DONE'},{id:'x',task:'t',day:'2026-01-02',start:700,dur:30,status:'CANCELLED'},{id:'y',task:'t',day:'2026-03-02',start:600,dur:30,status:'PLANNED'}]};
+    const n=nativeSnapshot(d,'2026-01-01','2026-01-10');
+    expect(n.slots.map(z=>[z.id,z.title,z.color])).toEqual([['b','복습 · 함수','#123456'],['a','함수','#123456']]);
+    expect(n.session).toEqual({id:'a',title:'함수',end:1000000-60000+30*60000});
+    expect(nativeSnapshot({...d,session:{...d.session,running:false}},'2026-01-01','2026-01-10').session).toBeNull();
   });
 });

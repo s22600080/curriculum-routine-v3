@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">커리큘럼 루틴</string>
+    <string name="widget_name">오늘 할 일</string>
+    <string name="widget_about">오늘 배울 것과 진행을 홈 화면에서 봐요</string>
+    <string name="widget_empty">오늘 배치된 학습이 없어요</string>
+    <string name="shortcut_today">오늘 할 일</string>
+    <string name="shortcut_add">학습 추가</string>
+    <string name="channel_soon">학습 시작 전 알림</string>
+    <string name="channel_timer">진행 중인 집중 타이머</string>
+    <string name="channel_done">집중 시간이 끝났을 때</string>
+    <string name="old_webview">화면을 그리는 구성 요소가 오래되어 열 수 없어요. 플레이스토어에서 ‘Android System WebView’와 ‘Chrome’을 업데이트한 뒤 다시 열어 주세요.</string>
+    <string name="open_store">업데이트하러 가기</string>
+    <string name="saved">저장했어요</string>
+    <string name="save_failed">저장하지 못했어요</string>
+    <string name="no_app">열 수 있는 앱이 없어요</string>
+</resources>

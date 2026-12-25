@@ -123,3 +123,23 @@ input[type="checkbox"] {
     scroll-behavior: auto !important;
   }
 }
+
+/* 휴대폰에서는 작은 글자를 읽을 수 있는 크기로 올린다 */
+@media (max-width: 767px) {
+  .text-\[9px\],
+  .text-\[10px\],
+  .text-\[11px\] {
+    font-size: 12px;
+  }
+
+  .text-xs,
+  .text-\[13px\] {
+    font-size: 13px;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: 16px !important; /* 이보다 작으면 누를 때 화면이 확대된다 */
+  }
+}

@@ -1,0 +1,90 @@
+name: android
+on:
+  push:
+    branches: [main, android-app]
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: cd frontend && npm ci && npm run build
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.14.3' }
+      - run: gradle -p android assembleDebug assembleRelease bundleRelease lintRelease --no-daemon
+      - run: |
+          mkdir apks && cd android/build/outputs
+          cp apk/debug/*.apk ../../../apks/debug.apk
+          cp apk/release/*.apk ../../../apks/release-unsigned.apk
+          cp bundle/release/*.aab ../../../apks/release-unsigned.aab
+          cp mapping/release/mapping.txt ../../../apks/
+      - if: always()
+        run: mkdir -p apks && cp android/build/reports/lint-results-release.txt apks/ || true
+      - uses: actions/upload-artifact@v4
+        with: { name: apks, path: apks }
+  device:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: curriculum_routine }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    strategy:
+      fail-fast: false
+      matrix: { api: [34, 36] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm i --no-save playwright-core@1.66.1
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.12', cache: pip }
+      # 시험용 서버. 운영 서버와 기록은 건드리지 않는다.
+      - run: |
+          pip install -q -r requirements.txt
+          cd backend && nohup uvicorn app:app --host 127.0.0.1 --port 8000 > /tmp/server.log 2>&1 &
+          sleep 8 && curl -fsS http://127.0.0.1:8000/health
+        env: { DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/curriculum_routine' }
+      - uses: actions/download-artifact@v4
+        with: { name: apks, path: apks }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: android/test/run.sh shots apks
+      - if: always()
+        run: mkdir -p shots && cp /tmp/server.log shots/
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "shots-${{ matrix.api }}", path: shots }
+  # 서명 안 된 앱과 시험 결과를 app-build 가지에 둔다. 서명은 키를 가진 사람이 android/sign.sh로 한다.
+  publish:
+    needs: [build, device]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: /tmp/b }
+      - run: |
+          cd /tmp/b && echo "$GITHUB_SHA" > commit.txt
+          echo '{"git":{"deploymentEnabled":false}}' > vercel.json # 이 가지는 웹사이트로 내보내지 않는다
+          git init -q -b app-build && git add . && git -c user.name=build -c user.email=build@users.noreply.github.com commit -qm "build $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" app-build

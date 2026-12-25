@@ -1,0 +1,8 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="add" android:enabled="true" android:icon="@drawable/ic_short" android:shortcutShortLabel="@string/shortcut_add">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.curriculum.routine" android:targetClass="app.curriculum.routine.MainActivity" android:data="routine:?new=task" />
+    </shortcut>
+    <shortcut android:shortcutId="today" android:enabled="true" android:icon="@drawable/ic_short" android:shortcutShortLabel="@string/shortcut_today">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.curriculum.routine" android:targetClass="app.curriculum.routine.MainActivity" android:data="routine:?view=today" />
+    </shortcut>
+</shortcuts>

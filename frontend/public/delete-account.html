@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>계정 삭제 · 커리큘럼 루틴</title>
+  <style>
+    body { font: 15px/1.7 "Malgun Gothic", system-ui, sans-serif; color: #252333; background: #f7f8fb; margin: 0; }
+    main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; background: #fff; }
+    h1 { font-size: 24px; margin-bottom: 4px; }
+    h2 { font-size: 17px; margin-top: 28px; }
+    table { border-collapse: collapse; width: 100%; font-size: 14px; }
+    th, td { border: 1px solid #e3e1ea; padding: 8px; text-align: left; vertical-align: top; }
+    th { background: #f3f1f8; }
+    a { color: #6d50d8; }
+    .meta { color: #5d5a6e; font-size: 14px; }
+      form { display: grid; gap: 12px; max-width: 360px; margin-top: 16px; }
+    label { display: grid; gap: 4px; font-size: 14px; }
+    input { font: inherit; font-size: 16px; padding: 10px 12px; border: 1px solid #cfcbdc; border-radius: 10px; }
+    button { font: inherit; font-weight: 700; min-height: 48px; border: 0; border-radius: 10px; background: #b3261e; color: #fff; }
+    button:disabled { opacity: .5; }
+    #said { font-weight: 600; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>계정 삭제</h1>
+  <p>커리큘럼 루틴의 웹과 안드로이드 앱에서 함께 쓰는 계정을 지웁니다. 앱을 이미 삭제했어도 여기서 할 수 있어요.</p>
+  <h2>지워지는 것</h2>
+  <p>아이디와 비밀번호, 커리큘럼, 학습, 일정, 기록, 집중 시간, 세이브, 로그인된 기기, 알림 구독. 바로 지워지고 되돌릴 수 없으며 따로 남기는 사본은 없습니다.</p>
+  <p>로그인 실패 기록(아이디, IP 주소)은 보안을 위해 최대 60분 뒤에 지워집니다.</p>
+  <h2>삭제하기</h2>
+  <form id="form">
+    <label>아이디<input name="username" autocomplete="username" required minlength="2" maxlength="20"></label>
+    <label>비밀번호<input name="password" type="password" autocomplete="current-password" required minlength="8"></label>
+    <button>계정과 모든 기록 영구 삭제</button>
+    <p id="said" role="status"></p>
+  </form>
+  <p>비밀번호를 잊었다면 <a href="https://github.com/s22600080/curriculum-routine-v3/issues">GitHub 저장소 이슈</a>에 문의해 주세요. 누구나 볼 수 있는 곳이니 비밀번호는 적지 마세요.</p>
+  <p><a href="/">앱으로 돌아가기</a></p>
+</main>
+<script>
+  const form = document.getElementById('form'), said = document.getElementById('said');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!confirm('계정과 모든 학습 기록을 영구 삭제할까요?')) return;
+    const button = form.querySelector('button'), { username, password } = Object.fromEntries(new FormData(form));
+    const ask = async (path, method, body, token) => {
+      const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) }, body: JSON.stringify(body) });
+      const b = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(typeof b.message === 'string' ? b.message : '처리하지 못했어요. 잠시 뒤 다시 해 주세요.');
+      return b;
+    };
+    button.disabled = true;
+    said.textContent = '지우는 중…';
+    try {
+      const { token } = await ask('/api/v1/auth/login', 'POST', { username: username.trim(), password });
+      await ask('/api/v1/auth/account', 'DELETE', { password }, token);
+      if (localStorage.getItem('curriculum-routine-user') === username.trim().toLowerCase()) Object.keys(localStorage).filter((k) => k.startsWith('curriculum-routine')).forEach((k) => localStorage.removeItem(k));
+      form.reset();
+      said.textContent = '계정과 모든 기록을 지웠어요.';
+    } catch (err) {
+      said.textContent = err instanceof TypeError ? '서버에 연결하지 못했어요.' : err.message;
+    }
+    button.disabled = false;
+  });
+</script>
+</body>
+</html>
