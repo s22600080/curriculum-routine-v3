@@ -23,6 +23,7 @@ from psycopg.types.json import Json
 
 import push
 import relational as R
+import vault
 from pydantic import BaseModel, Field
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/curriculum_routine")
@@ -650,6 +651,16 @@ def put_state(
     return response
 
 app.include_router(push.build_router(connect, current_user_id, client_ip, device_label))
+app.include_router(vault.make_router(connect, client_ip))
+
+
+@app.middleware("http")
+async def vault_cors(request: Request, call_next):
+    """보관함만 다른 사이트와 앱에서 부를 수 있다. 계정 API에는 붙이지 않는다."""
+    response = await call_next(request)
+    if request.url.path == "/api/v1/vault":
+        response.headers.update({**vault.CORS, "Cache-Control": "no-store"})
+    return response
 
 
 @app.get("/health")

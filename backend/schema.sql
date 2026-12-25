@@ -82,3 +82,17 @@ CREATE TABLE IF NOT EXISTS recovery_codes (
     code_hash  text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- 다른 앱이 같이 쓰는 잠긴 보관함 (추가 전용 변경, backend/vault.py). 내용은 기기에서 잠겨 와서 읽을 수 없다.
+-- 롤백: DROP TABLE vaults, vault_creations;
+CREATE TABLE IF NOT EXISTS vaults (
+    owner   text PRIMARY KEY CHECK (length(owner) = 64),
+    blob    text NOT NULL,
+    rev     integer NOT NULL DEFAULT 1,
+    used_on date NOT NULL DEFAULT current_date
+);
+CREATE TABLE IF NOT EXISTS vault_creations (
+    who     text NOT NULL,
+    made_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS vault_creations_time_idx ON vault_creations (made_at);

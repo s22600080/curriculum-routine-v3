@@ -37,6 +37,8 @@
 
 - 복구 코드로 비밀번호 되찾기 (메일 없이. 가입할 때 받고 보안 창에서 새로 만든다)
 
+- 다른 앱이 같이 쓰는 잠긴 보관함 `/api/v1/vault` ([backend/vault.py](backend/vault.py)). 모름도 괜찮아, bored, 두뇌 탐험, 종이 교구가 앱과 웹을 이을 때 씁니다. 내용은 기기에서 잠겨 와서 읽을 수 없습니다.
+
 AI 코치와 이메일 인증은 구현되지 않았습니다. 상세한 구현 상태와 제한은 `docs/MIGRATION_PLAN.md`, `docs/API_TRANSITION.md`를 참고하세요.
 
 ## 기술 구성
