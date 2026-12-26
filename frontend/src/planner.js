@@ -68,8 +68,11 @@ export function place(data,taskId,duration,from,options={}) {
   const span=horizon(data,begin);
   const byDay=new Map();
   data.slots.forEach(s=>{if(s.status!=='CANCELLED'&&s.status!=='MISSED'){const l=byDay.get(s.day);if(l)l.push(s);else byDay.set(s.day,[s]);}});
+  // 오늘은 패스한 단원을 오늘 다시 넣지 않는다
+  const passed=!extra.kind&&data.slots.some(s=>s.task===taskId&&s.day===today&&s.status==='CANCELLED'&&s.cancelReason==='USER_PASS');
   for(let offset=0;offset<span;offset++){
     const day=addDays(begin,offset);
+    if(passed&&day===today)continue;
     if(predecessorEnd&&day<predecessorEnd.day)continue;
     const cap=capacity(data,day);
     if(cap===0)continue;
@@ -187,6 +190,44 @@ export function calculatePlan(original){
     if(!amount)break;
   }
   return best;
+}
+// 한 조각을 [from] 뒤로 미룬다. 같은 과정의 뒤 조각들은 자리만 하나씩 물려받아 순서가 지켜지고, 다른 과정과 다른 날은 그대로 둔다.
+// 미룬 조각을 돌려준다. 넣을 자리가 없으면 null이고, 그때 data는 바뀌지 않는다.
+export function shiftBack(data,slotId,from){
+  const kept=data.slots,slot=kept.find(s=>s.id===slotId),cur=data.tasks.find(t=>t.id===slot.task)?.cur;
+  const when=(a,b)=>a.day===b.day?a.start-b.start:a.day<b.day?-1:1;
+  const back=()=>{data.slots=kept;return null;};
+  data.slots=kept.filter(s=>s!==slot);
+  // 자리만 찾는 것이라 앞뒤 단원 순서는 아래에서 따로 맞춘다
+  const put=place(data,slot.task,slot.dur,from,{kind:slot.kind==='review'?'review':'shift'});
+  if(!put||put.dur!==slot.dur)return back();
+  data.slots=data.slots.filter(s=>s!==put);
+  const chain=slot.kind==='review'?[]:data.slots.filter(s=>s.kind==='study'&&s.status==='PLANNED'&&!s.pinned&&data.session?.slotId!==s.id&&s.day>=from&&when(s,put)<0&&data.tasks.find(t=>t.id===s.task)?.cur===cur).sort(when);
+  const moved=[slot,...chain].map((s,i,all)=>{const to=i+1<all.length?all[i+1]:put;return {...s,day:to.day,start:to.start,room:to.dur};});
+  const ids=new Set(chain.map(s=>s.id)),rest=data.slots.filter(s=>!ids.has(s.id));
+  // 길이가 다른 조각이 자리를 바꾸면 겹치거나 하루 분량을 넘을 수 있다
+  const active=s=>s.status!=='CANCELLED'&&s.status!=='MISSED',gap=data.settings.break;
+  const fits=moved.every(m=>{
+    if(m.dur<=m.room)return true;
+    const others=[...rest.filter(active),...moved].filter(s=>s.day===m.day&&s.id!==m.id);
+    return m.start+m.dur<=data.settings.end&&others.reduce((a,s)=>a+s.dur,m.dur)<=capacity(data,m.day)
+      &&others.every(s=>m.start+m.dur+gap<=s.start||s.start+s.dur+gap<=m.start)
+      &&fixedFor(data,m.day).every(f=>m.start+m.dur<=f.start||f.end<=m.start);
+  });
+  if(fits){
+    data.slots=[...rest,...moved.map(({room,...s})=>s)];
+    return data.slots.find(s=>s.id===slotId);
+  }
+  // 맞지 않으면 이 과정의 뒤 조각만 순서대로 다시 놓는다
+  data.slots=rest;
+  let after=null;
+  for(const s of [slot,...chain]){
+    const to=place(data,s.task,s.dur,from,{after,kind:'shift'});
+    if(!to||to.dur!==s.dur)return back();
+    Object.assign(to,{...s,day:to.day,start:to.start});
+    after={day:to.day,end:to.start+to.dur+gap};
+  }
+  return data.slots.find(s=>s.id===slotId);
 }
 // 목표일 안에 못 끝내는 분량. late = 목표일 뒤로 밀린 분 + 아예 자리를 못 찾은 분
 export function deadlineReport(data,curId){

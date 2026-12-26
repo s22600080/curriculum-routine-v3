@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, addFocus, blockSize, calculatePlan, capacity, deadlineReport, fixedFor, focusOn, parseUnits, partOf, placeAll, placeCourse, remaining, serviceToday, streak } from "../src/planner.js";
+import { addDays, addFocus, blockSize, calculatePlan, capacity, deadlineReport, fixedFor, focusOn, parseUnits, partOf, placeAll, placeCourse, remaining, shiftBack, serviceToday, streak } from "../src/planner.js";
 import { nativeSnapshot } from "../src/native.js";
 
 const today = serviceToday();
@@ -163,5 +163,50 @@ describe("목표일까지 고르게 나누기", () => {
     const t = d.slots.filter((s) => s.task === "t").sort((a, b) => (at(a) < at(b) ? -1 : 1));
     expect(t.map((s) => partOf(d, s))).toEqual(["1/3", "2/3", "3/3"]);
     expect(partOf(d, d.slots.find((s) => s.task === "one"))).toBe("");
+  });
+});
+
+describe("내일로 미루기", () => {
+  const units = [60, 90, 60, 120].map((n, i) => task("u" + i, "a", n, i, { pre: i ? "u" + (i - 1) : "" }));
+  const make = () => {
+    const d = base({ curricula: [course("a", 28), course("b", 20)], tasks: [...units, task("w0", "b", 300, 0)] });
+    placeCourse(d, "a", today); placeCourse(d, "b", today);
+    return d;
+  };
+  const spots = (d) => d.slots.map((s) => `${at(s)}/${s.dur}`).sort();
+  it("그 과정의 뒤 일정만 한 칸씩 밀고, 다른 과정과 순서와 분량은 그대로 둔다", () => {
+    const d = make(), first = d.slots.filter((s) => s.task === "u0").sort((a, b) => (at(a) < at(b) ? -1 : 1))[0];
+    const other = d.slots.filter((s) => s.task === "w0").map(at).sort(), old = spots(d), from = addDays(first.day > today ? first.day : today, 1);
+    const put = shiftBack(d, first.id, from);
+    expect(put.id).toBe(first.id);
+    expect(put.day >= from).toBe(true);
+    expect(d.slots.filter((s) => s.task === "w0").map(at).sort()).toEqual(other);
+    expect(old.filter((x) => !spots(d).includes(x)).length).toBe(1);
+    const order = units.map((u) => d.slots.filter((s) => s.task === u.id).map(at).sort()[0]);
+    expect([...order].sort()).toEqual(order);
+    units.forEach((u) => expect(remaining(d, u.id)).toBe(0));
+    expect(new Set(d.slots.map(at)).size).toBe(d.slots.length);
+  });
+  it("여러 번 미뤄도 겹치거나 사라지지 않는다", () => {
+    const d = make(), total = d.slots.reduce((a, s) => a + s.dur, 0);
+    for (let i = 0; i < 12; i++) {
+      const s = [...d.slots].sort((a, b) => (at(a) < at(b) ? -1 : 1))[i % 5];
+      shiftBack(d, s.id, addDays(s.day > today ? s.day : today, 1));
+      expect(d.slots.reduce((a, z) => a + z.dur, 0)).toBe(total);
+      const byDay = {};
+      d.slots.forEach((z) => (byDay[z.day] ||= []).push(z));
+      Object.entries(byDay).forEach(([day, list]) => {
+        list.sort((a, b) => a.start - b.start);
+        list.slice(1).forEach((z, k) => expect(z.start).toBeGreaterThanOrEqual(list[k].start + list[k].dur));
+        expect(list.reduce((a, z) => a + z.dur, 0)).toBeLessThanOrEqual(capacity(d, day));
+      });
+    }
+  });
+  it("오늘 패스한 단원은 오늘 다시 넣지 않는다", () => {
+    const d = base({ curricula: [course("a", 28)], tasks: [task("t", "a", 60, 0)] });
+    d.slots.push({ id: "p", task: "t", day: today, start: 600, dur: 30, kind: "study", status: "CANCELLED", cancelReason: "USER_PASS", actual: 0 });
+    const plan = calculatePlan(d).slots.filter((s) => s.status === "PLANNED");
+    expect(plan.length).toBeGreaterThan(0);
+    expect(plan.every((s) => s.day > today)).toBe(true);
   });
 });
