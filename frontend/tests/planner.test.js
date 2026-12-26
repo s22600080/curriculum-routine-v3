@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, addFocus, blockSize, calculatePlan, capacity, deadlineReport, fixedFor, focusOn, parseUnits, partOf, placeAll, placeCourse, remaining, shiftBack, serviceToday, streak } from "../src/planner.js";
+import { addDays, addFocus, blockSize, calculatePlan, capacity, deadlineReport, fixedFor, focusOn, moveTask, yieldFor, parseUnits, partOf, placeAll, placeCourse, remaining, shiftBack, serviceToday, streak } from "../src/planner.js";
 import { nativeSnapshot } from "../src/native.js";
 
 const today = serviceToday();
@@ -217,5 +217,39 @@ describe("단원 시간", () => {
     expect([big.title, big.wrong]).toEqual(["문학", "over"]);
     expect(zero.wrong).toBe("zero");
     expect(ok).toEqual({ title: "문법", total: 90 });
+  });
+});
+
+describe("단원 순서", () => {
+  it("위아래로 옮기면 선행도 새 순서로 이어지고 일정이 따라온다", () => {
+    const d = base({ curricula: [course("a", 28)], tasks: ["x", "y", "z"].map((id, i, l) => task(id, "a", 60, i, { pre: i ? l[i - 1] : "" })) });
+    placeCourse(d, "a", today);
+    expect(moveTask(d, "z", -1)).toBe(true);
+    const list = [...d.tasks].sort((a, b) => a.position - b.position);
+    expect(list.map((t) => [t.id, t.pre])).toEqual([["x", ""], ["z", "x"], ["y", "z"]]);
+    const plan = calculatePlan(d), first = (id) => plan.slots.filter((s) => s.task === id).map(at).sort()[0];
+    expect(first("x") < first("z") && first("z") < first("y")).toBe(true);
+    expect(moveTask(d, "x", -1)).toBe(false);
+  });
+});
+
+describe("급한 새 과목", () => {
+  it("넉넉한 과목이 비켜 주면 들어갈 때는 안 들어간다고 하지 않는다", () => {
+    const d = base({ curricula: [course("math", 14)], tasks: [0, 1, 2, 3].map((i) => task("m" + i, "math", 90, i)) });
+    placeCourse(d, "math", today);
+    d.curricula.push(course("sci", 2)); d.tasks.push(task("s", "sci", 280, 9));
+    placeCourse(d, "sci", today);
+    const before = deadlineReport(d, "sci").late, moved = yieldFor(d, "sci");
+    expect(before === 0 || moved).toBe(true);
+    expect(deadlineReport(d, "sci").late).toBeLessThanOrEqual(before);
+    expect(deadlineReport(d, "math").late).toBe(0);
+  });
+  it("비켜 줄 자리가 없으면 다른 과목을 건드리지 않는다", () => {
+    const d = base({ curricula: [course("a", 1)], tasks: [task("x", "a", 200, 0)] });
+    placeCourse(d, "a", today); const kept = JSON.stringify(d.slots), late = deadlineReport(d, "a").late;
+    d.curricula.push(course("b", 1)); d.tasks.push(task("y", "b", 2000, 1)); 
+    const changed = yieldFor(d, "b");
+    if (!changed) expect(JSON.stringify(d.slots)).toBe(kept);
+    expect(deadlineReport(d, "a").late).toBeLessThanOrEqual(late);
   });
 });
