@@ -1,0 +1,660 @@
+# compiler: R8
+# compiler_version: 8.13.6
+# min_api: 26
+# common_typos_disable
+# {"id":"com.android.tools.r8.mapping","version":"2.2"}
+# pg_map_id: 692a3293f11e22d5567304d127316cfab0e5a9a02f6ed91702a118fca15317f1
+# pg_map_hash: SHA-256 692a3293f11e22d5567304d127316cfab0e5a9a02f6ed91702a118fca15317f1
+app.curriculum.routine.Alarms -> app.curriculum.routine.Alarms:
+# {"id":"sourceFile","fileName":"Alarms.java"}
+    int $r8$clinit -> a
+      # {"id":"com.android.tools.r8.synthesized"}
+    1:4:void <init>():15:15 -> <init>
+    1:2:android.app.Notification$Builder build(android.content.Context,java.lang.String,int,int):105:106 -> a
+    3:6:void refresh(android.content.Context):29:29 -> b
+    7:15:void next(android.content.Context,app.curriculum.routine.Plan):45:45 -> b
+    7:15:void refresh(android.content.Context):30 -> b
+    16:19:void next(android.content.Context,app.curriculum.routine.Plan):46:46 -> b
+    16:19:void refresh(android.content.Context):30 -> b
+    20:26:android.content.SharedPreferences app.curriculum.routine.Plan.prefs(android.content.Context):41:41 -> b
+    20:26:void next(android.content.Context,app.curriculum.routine.Plan):47 -> b
+    20:26:void refresh(android.content.Context):30 -> b
+    27:34:void next(android.content.Context,app.curriculum.routine.Plan):47:47 -> b
+    27:34:void refresh(android.content.Context):30 -> b
+    35:38:android.content.SharedPreferences app.curriculum.routine.Plan.prefs(android.content.Context):41:41 -> b
+    35:38:void next(android.content.Context,app.curriculum.routine.Plan):49 -> b
+    35:38:void refresh(android.content.Context):30 -> b
+    39:47:void next(android.content.Context,app.curriculum.routine.Plan):49:49 -> b
+    39:47:void refresh(android.content.Context):30 -> b
+    48:64:void next(android.content.Context,app.curriculum.routine.Plan):50:50 -> b
+    48:64:void refresh(android.content.Context):30 -> b
+    65:66:boolean app.curriculum.routine.Plan$Slot.open():23:23 -> b
+    65:66:void next(android.content.Context,app.curriculum.routine.Plan):51 -> b
+    65:66:void refresh(android.content.Context):30 -> b
+    67:68:boolean app.curriculum.routine.Plan$Slot.open():23:23 -> b
+    67:68:void next(android.content.Context,app.curriculum.routine.Plan):51 -> b
+    67:68:void refresh(android.content.Context):30 -> b
+      # {"id":"com.android.tools.r8.rewriteFrame","conditions":["throws(Ljava/lang/NullPointerException;)"],"actions":["removeInnerFrames(2)"]}
+    69:74:boolean app.curriculum.routine.Plan$Slot.open():23:23 -> b
+    69:74:void next(android.content.Context,app.curriculum.routine.Plan):51 -> b
+    69:74:void refresh(android.content.Context):30 -> b
+    75:121:void next(android.content.Context,app.curriculum.routine.Plan):51:51 -> b
+    75:121:void refresh(android.content.Context):30 -> b
+    122:125:void next(android.content.Context,app.curriculum.routine.Plan):52:52 -> b
+    122:125:void refresh(android.content.Context):30 -> b
+    126:136:void next(android.content.Context,app.curriculum.routine.Plan):53:53 -> b
+    126:136:void refresh(android.content.Context):30 -> b
+    137:161:void next(android.content.Context,app.curriculum.routine.Plan):57:57 -> b
+    137:161:void refresh(android.content.Context):30 -> b
+    162:167:void timer(android.content.Context,app.curriculum.routine.Plan):72:72 -> b
+    162:167:void refresh(android.content.Context):31 -> b
+    168:173:void timer(android.content.Context,app.curriculum.routine.Plan):73:73 -> b
+    168:173:void refresh(android.content.Context):31 -> b
+    174:184:void timer(android.content.Context,app.curriculum.routine.Plan):74:74 -> b
+    174:184:void refresh(android.content.Context):31 -> b
+    185:187:void timer(android.content.Context,app.curriculum.routine.Plan):75:75 -> b
+    185:187:void refresh(android.content.Context):31 -> b
+    188:197:void timer(android.content.Context,app.curriculum.routine.Plan):76:76 -> b
+    188:197:void refresh(android.content.Context):31 -> b
+    198:207:void timer(android.content.Context,app.curriculum.routine.Plan):79:79 -> b
+    198:207:void refresh(android.content.Context):31 -> b
+    208:226:boolean exact(android.content.Context):36:36 -> b
+    208:226:void timer(android.content.Context,app.curriculum.routine.Plan):80 -> b
+    208:226:void refresh(android.content.Context):31 -> b
+    227:232:void timer(android.content.Context,app.curriculum.routine.Plan):81:81 -> b
+    227:232:void refresh(android.content.Context):31 -> b
+    233:237:void timer(android.content.Context,app.curriculum.routine.Plan):80:80 -> b
+    233:237:void refresh(android.content.Context):31 -> b
+    238:248:void timer(android.content.Context,app.curriculum.routine.Plan):83:83 -> b
+    238:248:void refresh(android.content.Context):31 -> b
+    249:260:void timer(android.content.Context,app.curriculum.routine.Plan):84:84 -> b
+    249:260:void refresh(android.content.Context):31 -> b
+    261:280:void timer(android.content.Context,app.curriculum.routine.Plan):85:85 -> b
+    261:280:void refresh(android.content.Context):31 -> b
+    281:296:void timer(android.content.Context,app.curriculum.routine.Plan):86:86 -> b
+    281:296:void refresh(android.content.Context):31 -> b
+    297:309:void show(android.content.Context,int,android.app.Notification$Builder):110:110 -> b
+    297:309:void timer(android.content.Context,app.curriculum.routine.Plan):83 -> b
+    297:309:void refresh(android.content.Context):31 -> b
+    310:311:void refresh(android.content.Context):32:32 -> b
+    312:318:void app.curriculum.routine.Widget.refresh(android.content.Context):25:25 -> b
+    312:318:void refresh(android.content.Context):32 -> b
+    319:325:void app.curriculum.routine.Widget.refresh(android.content.Context):27:27 -> b
+    319:325:void refresh(android.content.Context):32 -> b
+    326:340:void app.curriculum.routine.Widget.refresh(android.content.Context):28:28 -> b
+    326:340:void refresh(android.content.Context):32 -> b
+    1:25:android.app.PendingIntent wake(android.content.Context,java.lang.String,java.lang.String):40:40 -> c
+    1:1:void onReceive(android.content.Context,android.content.Intent):22:22 -> onReceive
+    2:3:void soon(android.content.Context,java.lang.String):61:62 -> onReceive
+    2:3:void onReceive(android.content.Context,android.content.Intent):22 -> onReceive
+    4:4:boolean app.curriculum.routine.Plan$Slot.open():23:23 -> onReceive
+    4:4:void soon(android.content.Context,java.lang.String):62 -> onReceive
+    4:4:void onReceive(android.content.Context,android.content.Intent):22 -> onReceive
+    5:8:void soon(android.content.Context,java.lang.String):63:66 -> onReceive
+    5:8:void onReceive(android.content.Context,android.content.Intent):22 -> onReceive
+    9:9:void show(android.content.Context,int,android.app.Notification$Builder):110:110 -> onReceive
+    9:9:void soon(android.content.Context,java.lang.String):64 -> onReceive
+    9:9:void onReceive(android.content.Context,android.content.Intent):22 -> onReceive
+    10:10:void onReceive(android.content.Context,android.content.Intent):23:23 -> onReceive
+    11:11:void done(android.content.Context):90:90 -> onReceive
+    11:11:void onReceive(android.content.Context,android.content.Intent):23 -> onReceive
+    12:15:void done(android.content.Context):92:95 -> onReceive
+    12:15:void onReceive(android.content.Context,android.content.Intent):23 -> onReceive
+    16:16:void show(android.content.Context,int,android.app.Notification$Builder):110:110 -> onReceive
+    16:16:void done(android.content.Context):93 -> onReceive
+    16:16:void onReceive(android.content.Context,android.content.Intent):23 -> onReceive
+    17:17:void onReceive(android.content.Context,android.content.Intent):24:24 -> onReceive
+app.curriculum.routine.Alarms$$ExternalSyntheticApiModelOutline0 -> a.a:
+# {"id":"sourceFile","fileName":"R8$$SyntheticClass"}
+# {"id":"com.android.tools.r8.synthesized"}
+    1:5:boolean a.Alarms$$ExternalSyntheticApiModelOutline0.m(android.app.AlarmManager):0:0 -> a
+      # {"id":"com.android.tools.r8.synthesized"}
+app.curriculum.routine.MainActivity -> app.curriculum.routine.MainActivity:
+# {"id":"sourceFile","fileName":"MainActivity.java"}
+    android.widget.FrameLayout root -> a
+    android.webkit.WebView web -> b
+    android.webkit.ValueCallback picking -> c
+    byte[] saving -> d
+    boolean denied -> e
+    boolean asking -> f
+    boolean canBack -> g
+    android.window.OnBackInvokedCallback back -> h
+      # {"id":"com.android.tools.r8.residualsignature","signature":"La/i;"}
+    boolean visible -> i
+    1:4:void <init>():45:45 -> <init>
+    1:7:void watchBack():197:197 -> a
+      # {"id":"com.android.tools.r8.residualsignature","signature":"(Lapp/curriculum/routine/MainActivity;)V"}
+    8:11:void watchBack():198:198 -> a
+    12:15:void watchBack():198:198 -> a
+    16:22:void watchBack():199:199 -> a
+    23:34:void watchBack():200:200 -> a
+    35:38:void watchBack():201:201 -> a
+    39:48:void watchBack():202:202 -> a
+    49:51:void watchBack():203:203 -> a
+    1:46:void goBack():209:209 -> b
+    47:52:void goBack():210:210 -> b
+    1:9:void start():120:120 -> c
+    10:16:void start():121:121 -> c
+    17:23:void start():122:122 -> c
+    24:26:void start():123:123 -> c
+    27:30:void start():124:124 -> c
+    31:33:void start():125:125 -> c
+    34:36:void start():126:126 -> c
+    37:44:void start():127:127 -> c
+    45:64:void textSize(android.content.res.Configuration):224:224 -> c
+    45:64:void start():127 -> c
+    65:67:void start():128:128 -> c
+    68:79:void start():129:129 -> c
+    80:89:void start():130:130 -> c
+    90:99:void start():165:165 -> c
+    100:113:void start():190:190 -> c
+    5:10:java.lang.String target(android.content.Intent):110:110 -> d
+    11:27:java.lang.String target(android.content.Intent):113:113 -> d
+    28:58:java.lang.String target(android.content.Intent):114:114 -> d
+    59:75:java.lang.String target(android.content.Intent):115:115 -> d
+    1:28:void tell(java.lang.String):275:275 -> e
+    1:9:void onActivityResult(int,int,android.content.Intent):305:305 -> onActivityResult
+    10:18:void onActivityResult(int,int,android.content.Intent):306:306 -> onActivityResult
+    19:26:void onActivityResult(int,int,android.content.Intent):307:307 -> onActivityResult
+    27:34:void onActivityResult(int,int,android.content.Intent):308:308 -> onActivityResult
+    35:42:void onActivityResult(int,int,android.content.Intent):309:309 -> onActivityResult
+    43:44:void onActivityResult(int,int,android.content.Intent):311:311 -> onActivityResult
+    45:46:void onActivityResult(int,int,android.content.Intent):312:312 -> onActivityResult
+    47:56:void onActivityResult(int,int,android.content.Intent):313:313 -> onActivityResult
+    57:60:void onActivityResult(int,int,android.content.Intent):327:327 -> onActivityResult
+    1:8:void onBackPressed():216:216 -> onBackPressed
+    9:12:void onBackPressed():217:217 -> onBackPressed
+    1:3:void onConfigurationChanged(android.content.res.Configuration):229:229 -> onConfigurationChanged
+    4:24:void textSize(android.content.res.Configuration):224:224 -> onConfigurationChanged
+    4:24:void onConfigurationChanged(android.content.res.Configuration):230 -> onConfigurationChanged
+    1:3:void onCreate(android.os.Bundle):61:61 -> onCreate
+    4:12:void onCreate(android.os.Bundle):62:62 -> onCreate
+    13:19:void onCreate(android.os.Bundle):63:63 -> onCreate
+    20:24:void onCreate(android.os.Bundle):64:64 -> onCreate
+    25:30:void onCreate(android.os.Bundle):65:65 -> onCreate
+    31:40:void onCreate(android.os.Bundle):67:67 -> onCreate
+    41:47:void onCreate(android.os.Bundle):73:73 -> onCreate
+    48:49:void onCreate(android.os.Bundle):74:74 -> onCreate
+    50:70:int major(java.lang.String):85:85 -> onCreate
+    50:70:void onCreate(android.os.Bundle):74 -> onCreate
+    71:75:void onCreate(android.os.Bundle):78:78 -> onCreate
+    76:98:void onCreate(android.os.Bundle):79:79 -> onCreate
+    99:102:void onCreate(android.os.Bundle):80:80 -> onCreate
+    103:116:void tooOld():92:92 -> onCreate
+    103:116:void onCreate(android.os.Bundle):75 -> onCreate
+    117:122:void tooOld():93:93 -> onCreate
+    117:122:void onCreate(android.os.Bundle):75 -> onCreate
+    123:127:void tooOld():94:94 -> onCreate
+    123:127:void onCreate(android.os.Bundle):75 -> onCreate
+    128:130:void tooOld():95:95 -> onCreate
+    128:130:void onCreate(android.os.Bundle):75 -> onCreate
+    131:133:void tooOld():96:96 -> onCreate
+    131:133:void onCreate(android.os.Bundle):75 -> onCreate
+    134:141:void tooOld():97:97 -> onCreate
+    134:141:void onCreate(android.os.Bundle):75 -> onCreate
+    142:146:void tooOld():98:98 -> onCreate
+    142:146:void onCreate(android.os.Bundle):75 -> onCreate
+    147:149:void tooOld():99:99 -> onCreate
+    147:149:void onCreate(android.os.Bundle):75 -> onCreate
+    150:152:void tooOld():100:100 -> onCreate
+    150:152:void onCreate(android.os.Bundle):75 -> onCreate
+    153:160:void tooOld():101:101 -> onCreate
+    153:160:void onCreate(android.os.Bundle):75 -> onCreate
+    161:163:void tooOld():102:102 -> onCreate
+    161:163:void onCreate(android.os.Bundle):75 -> onCreate
+    164:171:void tooOld():103:103 -> onCreate
+    164:171:void onCreate(android.os.Bundle):75 -> onCreate
+    172:174:void tooOld():104:104 -> onCreate
+    172:174:void onCreate(android.os.Bundle):75 -> onCreate
+    175:177:void tooOld():105:105 -> onCreate
+    175:177:void onCreate(android.os.Bundle):75 -> onCreate
+    178:183:void tooOld():106:106 -> onCreate
+    178:183:void onCreate(android.os.Bundle):75 -> onCreate
+    1:4:void onDestroy():266:266 -> onDestroy
+    5:9:void onDestroy():267:267 -> onDestroy
+    10:15:void onDestroy():268:268 -> onDestroy
+    16:17:void onDestroy():269:269 -> onDestroy
+    18:21:void onDestroy():271:271 -> onDestroy
+    1:3:void onNewIntent(android.content.Intent):235:235 -> onNewIntent
+    4:6:void onNewIntent(android.content.Intent):236:236 -> onNewIntent
+    7:26:void onNewIntent(android.content.Intent):237:237 -> onNewIntent
+    2:3:void onPause():253:253 -> onPause
+    4:10:void onPause():254:254 -> onPause
+    11:14:void onPause():255:255 -> onPause
+    5:20:void onRequestPermissionsResult(int,java.lang.String[],int[]):334:334 -> onRequestPermissionsResult
+    21:24:void onRequestPermissionsResult(int,java.lang.String[],int[]):335:335 -> onRequestPermissionsResult
+    25:30:android.content.SharedPreferences app.curriculum.routine.Plan.prefs(android.content.Context):41:41 -> onRequestPermissionsResult
+    25:30:void onRequestPermissionsResult(int,java.lang.String[],int[]):335 -> onRequestPermissionsResult
+    31:43:void onRequestPermissionsResult(int,java.lang.String[],int[]):335:335 -> onRequestPermissionsResult
+    44:46:void onRequestPermissionsResult(int,java.lang.String[],int[]):336:336 -> onRequestPermissionsResult
+    47:52:void onRequestPermissionsResult(int,java.lang.String[],int[]):337:337 -> onRequestPermissionsResult
+    1:3:void onResume():242:242 -> onResume
+    4:7:void onResume():243:243 -> onResume
+    8:10:void onResume():244:244 -> onResume
+    11:16:void onResume():245:245 -> onResume
+    17:18:void onResume():247:247 -> onResume
+    19:20:void onResume():248:248 -> onResume
+    21:28:void app.curriculum.routine.Alarms.clear(android.content.Context):99:99 -> onResume
+    21:28:void onResume():248 -> onResume
+    29:32:void app.curriculum.routine.Alarms.clear(android.content.Context):100:100 -> onResume
+    29:32:void onResume():248 -> onResume
+    33:36:void app.curriculum.routine.Alarms.clear(android.content.Context):101:101 -> onResume
+    33:36:void onResume():248 -> onResume
+    1:3:void onSaveInstanceState(android.os.Bundle):260:260 -> onSaveInstanceState
+    4:11:void onSaveInstanceState(android.os.Bundle):261:261 -> onSaveInstanceState
+app.curriculum.routine.MainActivity$$ExternalSyntheticApiModelOutline0 -> a.b:
+# {"id":"sourceFile","fileName":"R8$$SyntheticClass"}
+# {"id":"com.android.tools.r8.synthesized"}
+    1:5:int a.MainActivity$$ExternalSyntheticApiModelOutline0.m():0:0 -> a
+      # {"id":"com.android.tools.r8.synthesized"}
+    1:5:android.graphics.Insets a.MainActivity$$ExternalSyntheticApiModelOutline0.m(android.view.WindowInsets,int):0:0 -> b
+      # {"id":"com.android.tools.r8.synthesized"}
+    1:3:android.view.WindowInsets a.MainActivity$$ExternalSyntheticApiModelOutline0.m():0:0 -> c
+      # {"id":"com.android.tools.r8.synthesized"}
+    1:5:android.view.WindowInsetsController a.MainActivity$$ExternalSyntheticApiModelOutline0.m(android.view.Window):0:0 -> d
+      # {"id":"com.android.tools.r8.synthesized"}
+    1:6:void a.MainActivity$$ExternalSyntheticApiModelOutline0.m(android.view.WindowInsetsController,int):0:0 -> e
+      # {"id":"com.android.tools.r8.synthesized"}
+    1:5:int a.MainActivity$$ExternalSyntheticApiModelOutline0.m$1():0:0 -> f
+      # {"id":"com.android.tools.r8.synthesized"}
+    1:5:int a.MainActivity$$ExternalSyntheticApiModelOutline0.m$2():0:0 -> g
+      # {"id":"com.android.tools.r8.synthesized"}
+app.curriculum.routine.MainActivity$$ExternalSyntheticApiModelOutline10 -> a.c:
+# {"id":"sourceFile","fileName":"R8$$SyntheticClass"}
+# {"id":"com.android.tools.r8.synthesized"}
+    1:5:android.window.OnBackInvokedDispatcher a.MainActivity$$ExternalSyntheticApiModelOutline10.m(app.curriculum.routine.MainActivity):0:0 -> a
+      # {"id":"com.android.tools.r8.synthesized"}
+    1:5:void a.MainActivity$$ExternalSyntheticApiModelOutline10.m(android.window.OnBackInvokedDispatcher,a.MainActivity$$ExternalSyntheticLambda16):0:0 -> b
+      # {"id":"com.android.tools.r8.synthesized"}
+      # {"id":"com.android.tools.r8.residualsignature","signature":"(Landroid/window/OnBackInvokedDispatcher;La/i;)V"}
+    1:4:void a.MainActivity$$ExternalSyntheticApiModelOutline10.m$1(android.window.OnBackInvokedDispatcher,a.MainActivity$$ExternalSyntheticLambda16):0:0 -> c
+      # {"id":"com.android.tools.r8.synthesized"}
+      # {"id":"com.android.tools.r8.residualsignature","signature":"(Landroid/window/OnBackInvokedDispatcher;La/i;)V"}
+app.curriculum.routine.MainActivity$$ExternalSyntheticApiModelOutline4 -> a.d:
+# {"id":"sourceFile","fileName":"R8$$SyntheticClass"}
+# {"id":"com.android.tools.r8.synthesized"}
+    1:3:int a.MainActivity$$ExternalSyntheticApiModelOutline4.m(android.graphics.Insets):0:0 -> a
+      # {"id":"com.android.tools.r8.synthesized"}
+    1:3:int a.MainActivity$$ExternalSyntheticApiModelOutline4.m$1(android.graphics.Insets):0:0 -> b
+      # {"id":"com.android.tools.r8.synthesized"}
+    1:3:int a.MainActivity$$ExternalSyntheticApiModelOutline4.m$2(android.graphics.Insets):0:0 -> c
+      # {"id":"com.android.tools.r8.synthesized"}
+    1:3:int a.MainActivity$$ExternalSyntheticApiModelOutline4.m$3(android.graphics.Insets):0:0 -> d
+      # {"id":"com.android.tools.r8.synthesized"}
+app.curriculum.routine.MainActivity$$ExternalSyntheticLambda12 -> a.e:
+# {"id":"sourceFile","fileName":"R8$$SyntheticClass"}
+# {"id":"com.android.tools.r8.synthesized"}
+    app.curriculum.routine.MainActivity app.curriculum.routine.MainActivity$$InternalSyntheticLambda$1$2760138838e73fb6f5d99c2074897e67909f99512318c9bf4dbd98ac41bca329$0.f$0 -> a
+      # {"id":"com.android.tools.r8.synthesized"}
+    byte[] app.curriculum.routine.MainActivity$$InternalSyntheticLambda$1$2760138838e73fb6f5d99c2074897e67909f99512318c9bf4dbd98ac41bca329$0.f$1 -> b
+      # {"id":"com.android.tools.r8.synthesized"}
+    android.net.Uri app.curriculum.routine.MainActivity$$InternalSyntheticLambda$1$2760138838e73fb6f5d99c2074897e67909f99512318c9bf4dbd98ac41bca329$0.f$2 -> c
+      # {"id":"com.android.tools.r8.synthesized"}
+    1:10:void a.MainActivity$$ExternalSyntheticLambda12.<init>(app.curriculum.routine.MainActivity,byte[],android.net.Uri):0:0 -> <init>
+      # {"id":"com.android.tools.r8.synthesized"}
+    14:25:void app.curriculum.routine.MainActivity.lambda$onActivityResult$3(byte[],android.net.Uri):316:316 -> run
+      # {"id":"com.android.tools.r8.residualsignature","signature":"()V"}
+    26:33:void app.curriculum.routine.MainActivity.lambda$onActivityResult$3(byte[],android.net.Uri):318:318 -> run
+    34:44:void app.curriculum.routine.MainActivity.lambda$onActivityResult$3(byte[],android.net.Uri):316:316 -> run
+    45:47:void app.curriculum.routine.MainActivity.lambda$onActivityResult$3(byte[],android.net.Uri):321:321 -> run
+    48:56:void app.curriculum.routine.MainActivity.lambda$onActivityResult$3(byte[],android.net.Uri):326:326 -> run
+app.curriculum.routine.MainActivity$$ExternalSyntheticLambda13 -> a.f:
+# {"id":"sourceFile","fileName":"R8$$SyntheticClass"}
+# {"id":"com.android.tools.r8.synthesized"}
+    3:20:android.view.WindowInsets app.curriculum.routine.MainActivity.lambda$onCreate$0(android.view.View,android.view.WindowInsets):68:68 -> onApplyWindowInsets
+    21:39:android.view.WindowInsets app.curriculum.routine.MainActivity.lambda$onCreate$0(android.view.View,android.view.WindowInsets):69:69 -> onApplyWindowInsets
+    40:44:android.view.WindowInsets app.curriculum.routine.MainActivity.lambda$onCreate$0(android.view.View,android.view.WindowInsets):70:70 -> onApplyWindowInsets
+app.curriculum.routine.MainActivity$$ExternalSyntheticLambda14 -> a.g:
+# {"id":"sourceFile","fileName":"R8$$SyntheticClass"}
+# {"id":"com.android.tools.r8.synthesized"}
+    app.curriculum.routine.MainActivity app.curriculum.routine.MainActivity$$InternalSyntheticLambda$2$b59cfcfd7ccad4950d289b972380a0608da6bf129513d15b93c7ff2e8cbbcc8f$0.f$0 -> a
+      # {"id":"com.android.tools.r8.synthesized"}
+    int app.curriculum.routine.MainActivity$$InternalSyntheticLambda$2$b59cfcfd7ccad4950d289b972380a0608da6bf129513d15b93c7ff2e8cbbcc8f$0.f$1 -> b
+      # {"id":"com.android.tools.r8.synthesized"}
+    1:8:void a.MainActivity$$ExternalSyntheticLambda14.<init>(app.curriculum.routine.MainActivity,int):0:0 -> <init>
+      # {"id":"com.android.tools.r8.synthesized"}
+    8:15:void app.curriculum.routine.MainActivity.toast(int):300:300 -> run
+    8:15:void app.curriculum.routine.MainActivity.lambda$onActivityResult$2(int):326 -> run
+      # {"id":"com.android.tools.r8.residualsignature","signature":"()V"}
+app.curriculum.routine.MainActivity$$ExternalSyntheticLambda15 -> a.h:
+# {"id":"sourceFile","fileName":"R8$$SyntheticClass"}
+# {"id":"com.android.tools.r8.synthesized"}
+    app.curriculum.routine.MainActivity app.curriculum.routine.MainActivity$$InternalSyntheticLambda$2$ea98760dfe07d38e268f21909d261e8eb291afc09aa89ee662af59f1a9c5af66$0.f$0 -> a
+      # {"id":"com.android.tools.r8.synthesized"}
+    1:6:void a.MainActivity$$ExternalSyntheticLambda15.<init>(app.curriculum.routine.MainActivity):0:0 -> <init>
+      # {"id":"com.android.tools.r8.synthesized"}
+    5:10:void app.curriculum.routine.MainActivity.lambda$tooOld$1(android.view.View):103:103 -> onClick
+    11:25:void app.curriculum.routine.MainActivity.view(android.net.Uri):293:293 -> onClick
+    11:25:void app.curriculum.routine.MainActivity.lambda$tooOld$1(android.view.View):103 -> onClick
+    26:33:void app.curriculum.routine.MainActivity.toast(int):300:300 -> onClick
+    26:33:void app.curriculum.routine.MainActivity.view(android.net.Uri):295 -> onClick
+    26:33:void app.curriculum.routine.MainActivity.lambda$tooOld$1(android.view.View):103 -> onClick
+app.curriculum.routine.MainActivity$$ExternalSyntheticLambda16 -> a.i:
+# {"id":"sourceFile","fileName":"R8$$SyntheticClass"}
+# {"id":"com.android.tools.r8.synthesized"}
+    app.curriculum.routine.MainActivity app.curriculum.routine.MainActivity$$InternalSyntheticLambda$3$0060f33e5ab5000cf8f2bea895affa4782105d09451c909549874b60207dbbf7$0.f$0 -> a
+      # {"id":"com.android.tools.r8.synthesized"}
+    1:6:void a.MainActivity$$ExternalSyntheticLambda16.<init>(app.curriculum.routine.MainActivity):0:0 -> <init>
+      # {"id":"com.android.tools.r8.synthesized"}
+    1:8:void a.MainActivity$$ExternalSyntheticLambda16.onBackInvoked():0:0 -> onBackInvoked
+      # {"id":"com.android.tools.r8.synthesized"}
+app.curriculum.routine.MainActivity$1 -> a.j:
+# {"id":"sourceFile","fileName":"MainActivity.java"}
+    app.curriculum.routine.MainActivity this$0 -> a
+    1:6:void <init>(app.curriculum.routine.MainActivity):130:130 -> <init>
+    1:17:void doUpdateVisitedHistory(android.webkit.WebView,java.lang.String,boolean):148:148 -> doUpdateVisitedHistory
+    18:21:void doUpdateVisitedHistory(android.webkit.WebView,java.lang.String,boolean):149:149 -> doUpdateVisitedHistory
+    22:25:void doUpdateVisitedHistory(android.webkit.WebView,java.lang.String,boolean):150:150 -> doUpdateVisitedHistory
+    1:7:boolean onRenderProcessGone(android.webkit.WebView,android.webkit.RenderProcessGoneDetail):157:157 -> onRenderProcessGone
+    8:11:boolean onRenderProcessGone(android.webkit.WebView,android.webkit.RenderProcessGoneDetail):158:158 -> onRenderProcessGone
+    12:13:boolean onRenderProcessGone(android.webkit.WebView,android.webkit.RenderProcessGoneDetail):159:159 -> onRenderProcessGone
+    14:16:boolean onRenderProcessGone(android.webkit.WebView,android.webkit.RenderProcessGoneDetail):160:160 -> onRenderProcessGone
+    17:25:boolean onRenderProcessGone(android.webkit.WebView,android.webkit.RenderProcessGoneDetail):161:161 -> onRenderProcessGone
+    1:3:android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView,android.webkit.WebResourceRequest):133:135 -> shouldInterceptRequest
+    4:6:android.webkit.WebResourceResponse app.curriculum.routine.Site.get(android.content.res.AssetManager,android.net.Uri):24:26 -> shouldInterceptRequest
+    4:6:android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView,android.webkit.WebResourceRequest):135 -> shouldInterceptRequest
+    7:9:java.lang.String app.curriculum.routine.Site.file(java.lang.String):39:41 -> shouldInterceptRequest
+    7:9:android.webkit.WebResourceResponse app.curriculum.routine.Site.get(android.content.res.AssetManager,android.net.Uri):27 -> shouldInterceptRequest
+    7:9:android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView,android.webkit.WebResourceRequest):135 -> shouldInterceptRequest
+    10:10:java.lang.String app.curriculum.routine.Site.file(java.lang.String):40:40 -> shouldInterceptRequest
+    10:10:android.webkit.WebResourceResponse app.curriculum.routine.Site.get(android.content.res.AssetManager,android.net.Uri):27 -> shouldInterceptRequest
+    10:10:android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView,android.webkit.WebResourceRequest):135 -> shouldInterceptRequest
+    11:11:android.webkit.WebResourceResponse app.curriculum.routine.Site.get(android.content.res.AssetManager,android.net.Uri):29:29 -> shouldInterceptRequest
+    11:11:android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView,android.webkit.WebResourceRequest):135 -> shouldInterceptRequest
+    12:12:android.webkit.WebResourceResponse app.curriculum.routine.Site.get(android.content.res.AssetManager,android.net.Uri):34:34 -> shouldInterceptRequest
+    12:12:android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView,android.webkit.WebResourceRequest):135 -> shouldInterceptRequest
+    1:12:boolean shouldOverrideUrlLoading(android.webkit.WebView,android.webkit.WebResourceRequest):140:140 -> shouldOverrideUrlLoading
+    13:52:boolean shouldOverrideUrlLoading(android.webkit.WebView,android.webkit.WebResourceRequest):141:141 -> shouldOverrideUrlLoading
+    53:66:void app.curriculum.routine.MainActivity.view(android.net.Uri):293:293 -> shouldOverrideUrlLoading
+    53:66:boolean shouldOverrideUrlLoading(android.webkit.WebView,android.webkit.WebResourceRequest):141 -> shouldOverrideUrlLoading
+    67:75:void app.curriculum.routine.MainActivity.toast(int):300:300 -> shouldOverrideUrlLoading
+    67:75:void app.curriculum.routine.MainActivity.view(android.net.Uri):295 -> shouldOverrideUrlLoading
+    67:75:boolean shouldOverrideUrlLoading(android.webkit.WebView,android.webkit.WebResourceRequest):141 -> shouldOverrideUrlLoading
+app.curriculum.routine.MainActivity$2 -> a.n:
+# {"id":"sourceFile","fileName":"MainActivity.java"}
+    app.curriculum.routine.MainActivity this$0 -> a
+    1:6:void <init>(app.curriculum.routine.MainActivity):165:165 -> <init>
+    1:1:boolean onJsAlert(android.webkit.WebView,java.lang.String,java.lang.String,android.webkit.JsResult):168:168 -> onJsAlert
+    1:5:boolean onJsConfirm(android.webkit.WebView,java.lang.String,java.lang.String,android.webkit.JsResult):174:178 -> onJsConfirm
+    1:10:boolean onShowFileChooser(android.webkit.WebView,android.webkit.ValueCallback,android.webkit.WebChromeClient$FileChooserParams):184:184 -> onShowFileChooser
+    11:12:boolean onShowFileChooser(android.webkit.WebView,android.webkit.ValueCallback,android.webkit.WebChromeClient$FileChooserParams):185:185 -> onShowFileChooser
+    13:32:boolean onShowFileChooser(android.webkit.WebView,android.webkit.ValueCallback,android.webkit.WebChromeClient$FileChooserParams):187:187 -> onShowFileChooser
+    33:40:boolean app.curriculum.routine.MainActivity.go(android.content.Intent,int):282:282 -> onShowFileChooser
+    33:40:boolean onShowFileChooser(android.webkit.WebView,android.webkit.ValueCallback,android.webkit.WebChromeClient$FileChooserParams):187 -> onShowFileChooser
+    41:47:void app.curriculum.routine.MainActivity.toast(int):300:300 -> onShowFileChooser
+    41:47:boolean app.curriculum.routine.MainActivity.go(android.content.Intent,int):285 -> onShowFileChooser
+    41:47:boolean onShowFileChooser(android.webkit.WebView,android.webkit.ValueCallback,android.webkit.WebChromeClient$FileChooserParams):187 -> onShowFileChooser
+    48:50:boolean app.curriculum.routine.MainActivity.go(android.content.Intent,int):286:286 -> onShowFileChooser
+    48:50:boolean onShowFileChooser(android.webkit.WebView,android.webkit.ValueCallback,android.webkit.WebChromeClient$FileChooserParams):187 -> onShowFileChooser
+app.curriculum.routine.MainActivity$2$$ExternalSyntheticLambda0 -> a.k:
+# {"id":"sourceFile","fileName":"R8$$SyntheticClass"}
+# {"id":"com.android.tools.r8.synthesized"}
+    android.webkit.JsResult app.curriculum.routine.MainActivity$2$$InternalSyntheticLambda$2$09a3f738a277b1471a85c50d1b4f597bc5128e76ef1ca485060a9253789188fa$0.f$0 -> a
+      # {"id":"com.android.tools.r8.synthesized"}
+    1:6:void a.MainActivity$2$$ExternalSyntheticLambda0.<init>(android.webkit.JsResult):0:0 -> <init>
+      # {"id":"com.android.tools.r8.synthesized"}
+    3:6:void app.curriculum.routine.MainActivity$2.lambda$onJsAlert$0(android.webkit.JsResult,android.content.DialogInterface):168:168 -> onDismiss
+      # {"id":"com.android.tools.r8.residualsignature","signature":"(Landroid/content/DialogInterface;)V"}
+app.curriculum.routine.MainActivity$2$$ExternalSyntheticLambda1 -> a.l:
+# {"id":"sourceFile","fileName":"R8$$SyntheticClass"}
+# {"id":"com.android.tools.r8.synthesized"}
+    boolean[] app.curriculum.routine.MainActivity$2$$InternalSyntheticLambda$2$aa5dc3092c6897829c6bc64b62121173dedad6ec483d065443c6333eacf35133$0.f$0 -> a
+      # {"id":"com.android.tools.r8.synthesized"}
+    1:6:void a.MainActivity$2$$ExternalSyntheticLambda1.<init>(boolean[]):0:0 -> <init>
+      # {"id":"com.android.tools.r8.synthesized"}
+    3:7:void app.curriculum.routine.MainActivity$2.lambda$onJsConfirm$1(boolean[],android.content.DialogInterface,int):176:176 -> onClick
+      # {"id":"com.android.tools.r8.residualsignature","signature":"(Landroid/content/DialogInterface;I)V"}
+app.curriculum.routine.MainActivity$2$$ExternalSyntheticLambda2 -> a.m:
+# {"id":"sourceFile","fileName":"R8$$SyntheticClass"}
+# {"id":"com.android.tools.r8.synthesized"}
+    boolean[] app.curriculum.routine.MainActivity$2$$InternalSyntheticLambda$2$aa5dc3092c6897829c6bc64b62121173dedad6ec483d065443c6333eacf35133$1.f$0 -> a
+      # {"id":"com.android.tools.r8.synthesized"}
+    android.webkit.JsResult app.curriculum.routine.MainActivity$2$$InternalSyntheticLambda$2$aa5dc3092c6897829c6bc64b62121173dedad6ec483d065443c6333eacf35133$1.f$1 -> b
+      # {"id":"com.android.tools.r8.synthesized"}
+    1:8:void a.MainActivity$2$$ExternalSyntheticLambda2.<init>(boolean[],android.webkit.JsResult):0:0 -> <init>
+      # {"id":"com.android.tools.r8.synthesized"}
+    2:17:void app.curriculum.routine.MainActivity$2.lambda$onJsConfirm$2(boolean[],android.webkit.JsResult,android.content.DialogInterface):178:178 -> onDismiss
+      # {"id":"com.android.tools.r8.residualsignature","signature":"(Landroid/content/DialogInterface;)V"}
+app.curriculum.routine.MainActivity$Bridge -> a.r:
+# {"id":"sourceFile","fileName":"MainActivity.java"}
+    app.curriculum.routine.MainActivity this$0 -> a
+    1:6:void <init>(app.curriculum.routine.MainActivity):345:345 -> <init>
+    1:8:boolean addWidget():444:444 -> addWidget
+    9:32:boolean addWidget():445:445 -> addWidget
+    1:18:void askExact():433:433 -> askExact
+    1:12:void askNotify():422:422 -> askNotify
+    1:12:void awake(boolean):373:373 -> awake
+    1:12:void canBack(boolean):364:364 -> canBack
+    1:12:void dark(boolean):381:381 -> dark
+    1:2:java.lang.String reminder():397:397 -> reminder
+    3:9:android.content.SharedPreferences app.curriculum.routine.Plan.prefs(android.content.Context):41:41 -> reminder
+    3:9:java.lang.String reminder():397 -> reminder
+    10:15:java.lang.String reminder():397:397 -> reminder
+    16:27:java.lang.String reminder():398:398 -> reminder
+    28:42:boolean app.curriculum.routine.MainActivity.allowed():341:341 -> reminder
+    28:42:java.lang.String reminder():398 -> reminder
+    43:48:java.lang.String reminder():398:398 -> reminder
+    49:60:boolean app.curriculum.routine.MainActivity.allowed():341:341 -> reminder
+    49:60:java.lang.String reminder():398 -> reminder
+    61:81:java.lang.String reminder():398:398 -> reminder
+    82:102:boolean app.curriculum.routine.Alarms.exact(android.content.Context):36:36 -> reminder
+    82:102:java.lang.String reminder():398 -> reminder
+    103:113:java.lang.String reminder():398:398 -> reminder
+    2:5:void saveFile(java.lang.String,java.lang.String,java.lang.String):348:348 -> saveFile
+    6:16:void saveFile(java.lang.String,java.lang.String,java.lang.String):349:349 -> saveFile
+    1:9:android.content.SharedPreferences app.curriculum.routine.Plan.prefs(android.content.Context):41:41 -> setReminder
+    1:9:void setReminder(boolean):403 -> setReminder
+    10:22:void setReminder(boolean):403:403 -> setReminder
+    23:32:void setReminder(boolean):404:404 -> setReminder
+    1:9:android.content.SharedPreferences app.curriculum.routine.Plan.prefs(android.content.Context):41:41 -> sync
+    1:9:void sync(java.lang.String):358 -> sync
+    10:22:void sync(java.lang.String):358:358 -> sync
+    23:32:void sync(java.lang.String):359:359 -> sync
+app.curriculum.routine.MainActivity$Bridge$$ExternalSyntheticLambda2 -> a.o:
+# {"id":"sourceFile","fileName":"R8$$SyntheticClass"}
+# {"id":"com.android.tools.r8.synthesized"}
+    app.curriculum.routine.MainActivity$Bridge app.curriculum.routine.MainActivity$Bridge$$InternalSyntheticLambda$2$037a32e29838e9c14a713f373a195f6a2577c67d157a3b9f78e816bf80c19db3$0.f$0 -> a
+      # {"id":"com.android.tools.r8.residualsignature","signature":"La/r;"}
+      # {"id":"com.android.tools.r8.synthesized"}
+    byte[] app.curriculum.routine.MainActivity$Bridge$$InternalSyntheticLambda$2$037a32e29838e9c14a713f373a195f6a2577c67d157a3b9f78e816bf80c19db3$0.f$1 -> b
+      # {"id":"com.android.tools.r8.synthesized"}
+    java.lang.String app.curriculum.routine.MainActivity$Bridge$$InternalSyntheticLambda$2$037a32e29838e9c14a713f373a195f6a2577c67d157a3b9f78e816bf80c19db3$0.f$2 -> c
+      # {"id":"com.android.tools.r8.synthesized"}
+    java.lang.String app.curriculum.routine.MainActivity$Bridge$$InternalSyntheticLambda$2$037a32e29838e9c14a713f373a195f6a2577c67d157a3b9f78e816bf80c19db3$0.f$3 -> d
+      # {"id":"com.android.tools.r8.synthesized"}
+    1:1:void a.MainActivity$Bridge$$ExternalSyntheticLambda2.<init>(a.MainActivity$Bridge,byte[],java.lang.String,java.lang.String):0:0 -> <init>
+      # {"id":"com.android.tools.r8.synthesized"}
+      # {"id":"com.android.tools.r8.residualsignature","signature":"(La/r;[BLjava/lang/String;Ljava/lang/String;)V"}
+    1:8:void app.curriculum.routine.MainActivity$Bridge.lambda$saveFile$0(byte[],java.lang.String,java.lang.String):350:350 -> run
+      # {"id":"com.android.tools.r8.residualsignature","signature":"()V"}
+    9:19:void app.curriculum.routine.MainActivity$Bridge.lambda$saveFile$0(byte[],java.lang.String,java.lang.String):351:351 -> run
+    20:53:void app.curriculum.routine.MainActivity$Bridge.lambda$saveFile$0(byte[],java.lang.String,java.lang.String):352:352 -> run
+    54:60:boolean app.curriculum.routine.MainActivity.go(android.content.Intent,int):282:282 -> run
+    54:60:void app.curriculum.routine.MainActivity$Bridge.lambda$saveFile$0(byte[],java.lang.String,java.lang.String):352 -> run
+    61:68:void app.curriculum.routine.MainActivity.toast(int):300:300 -> run
+    61:68:boolean app.curriculum.routine.MainActivity.go(android.content.Intent,int):285 -> run
+    61:68:void app.curriculum.routine.MainActivity$Bridge.lambda$saveFile$0(byte[],java.lang.String,java.lang.String):352 -> run
+app.curriculum.routine.MainActivity$Bridge$$ExternalSyntheticLambda3 -> a.p:
+# {"id":"sourceFile","fileName":"R8$$SyntheticClass"}
+# {"id":"com.android.tools.r8.synthesized"}
+    int a.MainActivity$Bridge$$ExternalSyntheticLambda3.$r8$classId -> a
+      # {"id":"com.android.tools.r8.synthesized"}
+    app.curriculum.routine.MainActivity$Bridge app.curriculum.routine.MainActivity$Bridge$$InternalSyntheticLambda$2$282c618d5edc9decd717f17279ecc818b1710f4773724c3de69f671a18fad5d2$0.f$0 -> b
+      # {"id":"com.android.tools.r8.residualsignature","signature":"La/r;"}
+      # {"id":"com.android.tools.r8.synthesized"}
+    boolean app.curriculum.routine.MainActivity$Bridge$$InternalSyntheticLambda$2$282c618d5edc9decd717f17279ecc818b1710f4773724c3de69f671a18fad5d2$0.f$1 -> c
+      # {"id":"com.android.tools.r8.synthesized"}
+    1:10:void a.MainActivity$Bridge$$ExternalSyntheticLambda3.<init>(a.MainActivity$Bridge,boolean,int):0:0 -> <init>
+      # {"id":"com.android.tools.r8.synthesized"}
+      # {"id":"com.android.tools.r8.residualsignature","signature":"(La/r;ZI)V"}
+    6:23:void app.curriculum.routine.MainActivity$Bridge.lambda$dark$4(boolean):382:382 -> run
+      # {"id":"com.android.tools.r8.residualsignature","signature":"()V"}
+    24:28:void app.curriculum.routine.MainActivity$Bridge.lambda$dark$4(boolean):383:383 -> run
+    29:39:void app.curriculum.routine.MainActivity$Bridge.lambda$dark$4(boolean):384:384 -> run
+    40:46:void app.curriculum.routine.MainActivity$Bridge.lambda$dark$4(boolean):386:386 -> run
+    47:53:void app.curriculum.routine.MainActivity$Bridge.lambda$dark$4(boolean):387:387 -> run
+    54:69:void app.curriculum.routine.MainActivity$Bridge.lambda$dark$4(boolean):390:390 -> run
+    70:73:void app.curriculum.routine.MainActivity$Bridge.lambda$dark$4(boolean):391:391 -> run
+    74:81:void app.curriculum.routine.MainActivity$Bridge.lambda$canBack$2(boolean):365:365 -> run
+    82:85:void app.curriculum.routine.MainActivity$Bridge.lambda$canBack$2(boolean):366:366 -> run
+    86:93:void app.curriculum.routine.MainActivity$Bridge.lambda$setReminder$5(boolean):405:405 -> run
+    94:95:void app.curriculum.routine.MainActivity$Bridge.lambda$setReminder$5(boolean):406:406 -> run
+    96:99:void app.curriculum.routine.MainActivity$Bridge.lambda$setReminder$5(boolean):407:407 -> run
+    100:113:boolean app.curriculum.routine.MainActivity.allowed():341:341 -> run
+    100:113:void app.curriculum.routine.MainActivity$Bridge.lambda$setReminder$5(boolean):407 -> run
+    114:119:void app.curriculum.routine.MainActivity$Bridge.lambda$setReminder$5(boolean):408:408 -> run
+    120:130:void app.curriculum.routine.MainActivity$Bridge.lambda$setReminder$5(boolean):409:409 -> run
+    131:132:void app.curriculum.routine.MainActivity$Bridge.lambda$setReminder$5(boolean):412:412 -> run
+    133:135:void app.curriculum.routine.MainActivity$Bridge.lambda$setReminder$5(boolean):414:414 -> run
+    136:141:void app.curriculum.routine.MainActivity$Bridge.lambda$setReminder$5(boolean):415:415 -> run
+    142:156:void app.curriculum.routine.MainActivity$Bridge.lambda$awake$3(boolean):374:374 -> run
+app.curriculum.routine.MainActivity$Bridge$$ExternalSyntheticLambda4 -> a.q:
+# {"id":"sourceFile","fileName":"R8$$SyntheticClass"}
+# {"id":"com.android.tools.r8.synthesized"}
+    int a.MainActivity$Bridge$$ExternalSyntheticLambda4.$r8$classId -> a
+      # {"id":"com.android.tools.r8.synthesized"}
+    app.curriculum.routine.MainActivity$Bridge app.curriculum.routine.MainActivity$Bridge$$InternalSyntheticLambda$2$52e225b4592471e677431f6784633ba9609ac4fe1e64353a513b7b1eb862726c$0.f$0 -> b
+      # {"id":"com.android.tools.r8.residualsignature","signature":"La/r;"}
+      # {"id":"com.android.tools.r8.synthesized"}
+    1:8:void a.MainActivity$Bridge$$ExternalSyntheticLambda4.<init>(a.MainActivity$Bridge,int):0:0 -> <init>
+      # {"id":"com.android.tools.r8.synthesized"}
+      # {"id":"com.android.tools.r8.residualsignature","signature":"(La/r;I)V"}
+    9:43:void app.curriculum.routine.MainActivity$Bridge.lambda$askExact$7():435:435 -> run
+    9:43:void a.MainActivity$Bridge$$ExternalSyntheticLambda4.run():0 -> run
+      # {"id":"com.android.tools.r8.synthesized"}
+    44:48:void app.curriculum.routine.MainActivity$Bridge.lambda$askExact$7():437:437 -> run
+    44:48:void a.MainActivity$Bridge$$ExternalSyntheticLambda4.run():0 -> run
+    49:56:void app.curriculum.routine.MainActivity.toast(int):300:300 -> run
+    49:56:void app.curriculum.routine.MainActivity$Bridge.lambda$askExact$7():437 -> run
+    49:56:void a.MainActivity$Bridge$$ExternalSyntheticLambda4.run():0 -> run
+    57:58:void a.MainActivity$Bridge$$ExternalSyntheticLambda4.run():0:0 -> run
+    59:64:void app.curriculum.routine.MainActivity$Bridge.lambda$sync$1():359:359 -> run
+    59:64:void a.MainActivity$Bridge$$ExternalSyntheticLambda4.run():0 -> run
+    65:66:void a.MainActivity$Bridge$$ExternalSyntheticLambda4.run():0:0 -> run
+    67:68:void app.curriculum.routine.MainActivity$Bridge.lambda$askNotify$6():423:423 -> run
+    67:68:void a.MainActivity$Bridge$$ExternalSyntheticLambda4.run():0 -> run
+    69:74:android.content.SharedPreferences app.curriculum.routine.Plan.prefs(android.content.Context):41:41 -> run
+    69:74:void app.curriculum.routine.MainActivity$Bridge.lambda$askNotify$6():423 -> run
+    69:74:void a.MainActivity$Bridge$$ExternalSyntheticLambda4.run():0 -> run
+    75:82:void app.curriculum.routine.MainActivity$Bridge.lambda$askNotify$6():424:424 -> run
+    75:82:void a.MainActivity$Bridge$$ExternalSyntheticLambda4.run():0 -> run
+    83:96:boolean app.curriculum.routine.MainActivity.allowed():341:341 -> run
+    83:96:void app.curriculum.routine.MainActivity$Bridge.lambda$askNotify$6():424 -> run
+    83:96:void a.MainActivity$Bridge$$ExternalSyntheticLambda4.run():0 -> run
+    97:105:void app.curriculum.routine.MainActivity$Bridge.lambda$askNotify$6():424:424 -> run
+    97:105:void a.MainActivity$Bridge$$ExternalSyntheticLambda4.run():0 -> run
+    106:117:void app.curriculum.routine.MainActivity$Bridge.lambda$askNotify$6():425:425 -> run
+    106:117:void a.MainActivity$Bridge$$ExternalSyntheticLambda4.run():0 -> run
+    118:119:void app.curriculum.routine.MainActivity$Bridge.lambda$askNotify$6():426:426 -> run
+    118:119:void a.MainActivity$Bridge$$ExternalSyntheticLambda4.run():0 -> run
+    120:130:void app.curriculum.routine.MainActivity$Bridge.lambda$askNotify$6():427:427 -> run
+    120:130:void a.MainActivity$Bridge$$ExternalSyntheticLambda4.run():0 -> run
+app.curriculum.routine.Plan -> a.t:
+# {"id":"sourceFile","fileName":"Plan.java"}
+    java.util.List slots -> a
+      # {"id":"com.android.tools.r8.residualsignature","signature":"Ljava/util/ArrayList;"}
+    java.lang.String runId -> b
+    java.lang.String runTitle -> c
+    long runEnd -> d
+    1:3:void <init>():16:16 -> <init>
+    4:10:void <init>():36:36 -> <init>
+    11:17:void <init>():37:37 -> <init>
+    1:8:android.content.SharedPreferences prefs(android.content.Context):41:41 -> a
+    1:5:app.curriculum.routine.Plan read(android.content.Context):45:45 -> b
+      # {"id":"com.android.tools.r8.residualsignature","signature":"(Landroid/content/Context;)La/t;"}
+    6:22:app.curriculum.routine.Plan read(android.content.Context):47:47 -> b
+    23:29:app.curriculum.routine.Plan read(android.content.Context):48:48 -> b
+    30:41:app.curriculum.routine.Plan read(android.content.Context):49:49 -> b
+    42:45:app.curriculum.routine.Plan read(android.content.Context):50:50 -> b
+    46:47:app.curriculum.routine.Plan read(android.content.Context):51:51 -> b
+    48:50:void app.curriculum.routine.Plan$Slot.<init>():17:17 -> b
+    48:50:app.curriculum.routine.Plan read(android.content.Context):51 -> b
+    51:56:app.curriculum.routine.Plan read(android.content.Context):52:52 -> b
+    57:62:app.curriculum.routine.Plan read(android.content.Context):53:53 -> b
+    63:70:app.curriculum.routine.Plan read(android.content.Context):54:54 -> b
+    71:82:app.curriculum.routine.Plan read(android.content.Context):55:55 -> b
+    83:90:app.curriculum.routine.Plan read(android.content.Context):56:56 -> b
+    91:98:app.curriculum.routine.Plan read(android.content.Context):57:57 -> b
+    99:114:app.curriculum.routine.Plan read(android.content.Context):59:59 -> b
+    115:116:app.curriculum.routine.Plan read(android.content.Context):61:61 -> b
+    117:124:app.curriculum.routine.Plan read(android.content.Context):63:63 -> b
+    125:132:app.curriculum.routine.Plan read(android.content.Context):65:65 -> b
+    133:138:app.curriculum.routine.Plan read(android.content.Context):67:67 -> b
+    139:144:app.curriculum.routine.Plan read(android.content.Context):68:68 -> b
+    145:153:app.curriculum.routine.Plan read(android.content.Context):69:69 -> b
+app.curriculum.routine.Plan$Slot -> a.s:
+# {"id":"sourceFile","fileName":"Plan.java"}
+    java.lang.String id -> a
+    java.lang.String title -> b
+    java.lang.String status -> c
+    java.time.LocalDate day -> d
+    int start -> e
+    int dur -> f
+    int color -> g
+    1:30:long at():32:32 -> a
+    1:31:java.lang.String time():27:27 -> b
+app.curriculum.routine.Site -> a.u:
+# {"id":"sourceFile","fileName":"Site.java"}
+    android.net.Uri HOME -> a
+    java.util.Map TYPES -> b
+    1:8:void <clinit>():13:13 -> <clinit>
+    9:134:java.util.Map java.util.Map.of(java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object):0:0 -> <clinit>
+    9:134:void <clinit>():14 -> <clinit>
+    135:190:java.util.Map java.util.Map.ofEntries(java.util.Map$Entry[]):0:0 -> <clinit>
+    135:190:java.util.Map java.util.Map.of(java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object,java.lang.Object):0 -> <clinit>
+    135:190:void <clinit>():14 -> <clinit>
+    191:193:void <clinit>():14:14 -> <clinit>
+    3:36:boolean mine(android.net.Uri):19:19 -> a
+    1:3:android.webkit.WebResourceResponse reply(int,java.lang.String,java.lang.String,java.io.InputStream):45:47 -> b
+    4:4:java.util.Map java.util.Map.of(java.lang.Object,java.lang.Object):0:0 -> b
+    4:4:android.webkit.WebResourceResponse reply(int,java.lang.String,java.lang.String,java.io.InputStream):47 -> b
+    5:5:java.util.Map java.util.Map.ofEntries(java.util.Map$Entry[]):0:0 -> b
+    5:5:java.util.Map java.util.Map.of(java.lang.Object,java.lang.Object):0 -> b
+    5:5:android.webkit.WebResourceResponse reply(int,java.lang.String,java.lang.String,java.io.InputStream):47 -> b
+    6:6:android.webkit.WebResourceResponse reply(int,java.lang.String,java.lang.String,java.io.InputStream):47:47 -> b
+    7:7:java.util.Map java.util.Map.ofEntries(java.util.Map$Entry[]):0:0 -> b
+    7:7:java.util.Map java.util.Map.of(java.lang.Object,java.lang.Object):0 -> b
+    7:7:android.webkit.WebResourceResponse reply(int,java.lang.String,java.lang.String,java.io.InputStream):47 -> b
+app.curriculum.routine.Widget -> app.curriculum.routine.Widget:
+# {"id":"sourceFile","fileName":"Widget.java"}
+    int[] ROW -> a
+    int[] DOT -> b
+    int[] TITLE -> c
+    int[] TIME -> d
+    10:39:void <clinit>():16:16 -> <clinit>
+    40:61:void <clinit>():17:17 -> <clinit>
+    1:4:void <init>():15:15 -> <init>
+    1:4:android.widget.RemoteViews draw(android.content.Context):32:32 -> a
+    5:18:java.time.LocalDate app.curriculum.routine.Plan.today():79:79 -> a
+    5:18:android.widget.RemoteViews draw(android.content.Context):32 -> a
+    19:23:java.util.List app.curriculum.routine.Plan.of(java.time.LocalDate):83:83 -> a
+    19:23:android.widget.RemoteViews draw(android.content.Context):32 -> a
+    24:53:java.util.List app.curriculum.routine.Plan.of(java.time.LocalDate):84:84 -> a
+    24:53:android.widget.RemoteViews draw(android.content.Context):32 -> a
+    54:58:android.widget.RemoteViews draw(android.content.Context):32:32 -> a
+    59:74:android.widget.RemoteViews draw(android.content.Context):34:34 -> a
+    75:76:boolean app.curriculum.routine.Plan$Slot.open():23:23 -> a
+    75:76:android.widget.RemoteViews draw(android.content.Context):35 -> a
+    77:78:boolean app.curriculum.routine.Plan$Slot.open():23:23 -> a
+    77:78:android.widget.RemoteViews draw(android.content.Context):35 -> a
+      # {"id":"com.android.tools.r8.rewriteFrame","conditions":["throws(Ljava/lang/NullPointerException;)"],"actions":["removeInnerFrames(1)"]}
+    79:84:boolean app.curriculum.routine.Plan$Slot.open():23:23 -> a
+    79:84:android.widget.RemoteViews draw(android.content.Context):35 -> a
+    85:88:android.widget.RemoteViews draw(android.content.Context):35:35 -> a
+    89:101:android.widget.RemoteViews draw(android.content.Context):36:36 -> a
+    102:112:android.widget.RemoteViews draw(android.content.Context):38:38 -> a
+    113:195:android.widget.RemoteViews draw(android.content.Context):39:39 -> a
+    196:212:android.widget.RemoteViews draw(android.content.Context):40:40 -> a
+    213:234:android.widget.RemoteViews draw(android.content.Context):41:41 -> a
+    235:242:android.widget.RemoteViews draw(android.content.Context):43:43 -> a
+    243:248:android.widget.RemoteViews draw(android.content.Context):44:44 -> a
+    249:254:android.widget.RemoteViews draw(android.content.Context):47:47 -> a
+    255:259:android.widget.RemoteViews draw(android.content.Context):48:48 -> a
+    260:270:android.widget.RemoteViews draw(android.content.Context):49:49 -> a
+    271:279:android.widget.RemoteViews draw(android.content.Context):50:50 -> a
+    280:315:android.widget.RemoteViews draw(android.content.Context):51:51 -> a
+    316:349:android.widget.RemoteViews draw(android.content.Context):52:52 -> a
+    350:362:android.widget.RemoteViews draw(android.content.Context):54:54 -> a
+    1:35:android.app.PendingIntent open(android.content.Context,java.lang.String,int):59:59 -> b
+    36:40:android.app.PendingIntent open(android.content.Context,java.lang.String,int):60:60 -> b
+    1:8:void onUpdate(android.content.Context,android.appwidget.AppWidgetManager,int[]):21:21 -> onUpdate

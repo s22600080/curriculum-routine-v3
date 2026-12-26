@@ -1,0 +1,21 @@
+INFO:     Started server process [2879]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:36018 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35865 - "POST /api/v1/auth/register HTTP/1.1" 201 Created
+INFO:     127.0.0.1:35865 - "GET /api/v1/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35865 - "PUT /api/v1/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35865 - "PUT /api/v1/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53605 - "GET /api/v1/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33415 - "GET /api/v1/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56675 - "PUT /api/v1/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56647 - "GET /api/v1/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39743 - "GET /api/v1/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41241 - "GET /api/v1/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41241 - "PUT /api/v1/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41241 - "PUT /api/v1/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51239 - "GET /api/v1/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51239 - "PUT /api/v1/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55071 - "GET /api/v1/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39229 - "DELETE /api/v1/auth/account HTTP/1.1" 200 OK
