@@ -16,6 +16,9 @@
 
 body {
   margin: 0;
+  /* 띄어쓰기에서 줄을 바꾸고, 띄어쓰기 없는 긴 이름은 화면을 밀어내지 않게 글자에서 끊는다 */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 button,

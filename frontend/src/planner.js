@@ -1,5 +1,6 @@
 // 커리큘럼을 하루 단위 루틴으로 나누는 계산. 화면과 떨어져 있어 테스트로 바로 확인할 수 있다.
 export const MIN_BLOCK = 10;
+export const MAX_UNIT = 3000;
 const MIN_HORIZON = 60;
 const MAX_HORIZON = 365;
 
@@ -244,9 +245,11 @@ export function deadlineReport(data,curId){
 export function parseUnits(text,fallback){
   return String(text||'').split(/\r?\n/).map(line=>line.replace(/^\s*(?:[-*•·]|\d+[.)](?=\s))\s*/,'').trim()).filter(Boolean).map(line=>{
     const m=line.match(/^(.*?)[\s,|:(]+(?:(\d+(?:\.\d+)?)\s*시간)?\s*(?:(\d+)\s*분)?\s*\)?$/);
-    const total=m&&(m[2]||m[3])?Math.round((+(m[2]||0)*60+ +(m[3]||0))/5)*5:0;
+    const said=!!(m&&(m[2]||m[3])),total=said?Math.round((+(m[2]||0)*60+ +(m[3]||0))/5)*5:0;
     const title=(total?m[1]:line).trim().slice(0,60);
-    return {title,total:Math.min(3000,Math.max(MIN_BLOCK,total||fallback))};
+    // 적은 시간을 말없이 바꾸지 않는다. 너무 크거나 0이면 화면에서 알려 준다.
+    const wrong=said&&(total>MAX_UNIT||!total);
+    return {title:wrong?m[1].trim().slice(0,60)||title:title,total:Math.min(MAX_UNIT,Math.max(MIN_BLOCK,total||fallback)),...(wrong?{wrong:total>MAX_UNIT?'over':'zero'}:{})};
   }).filter(u=>u.title);
 }
 // 한 단원을 여러 번에 나눠 할 때 몇 번째인지. 한 번뿐이면 빈 글자.

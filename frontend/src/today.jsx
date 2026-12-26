@@ -25,7 +25,7 @@ export function TodayView({ slots, now, partOf = () => '', taskOf, courseOf, sta
     </section>}
 
     <section aria-label="오늘 요약" className="grid grid-cols-3 gap-2">
-      {[[Flame, '연속', `${streak}일`], [Timer, '타이머 집중', `${focus}분`], [Target, '이번 주', `${percent}%`]].map(([Icon, label, value]) => <div key={label} className="rounded-2xl border border-line bg-white p-3 text-center"><p className="flex items-center justify-center gap-1 text-xs text-muted"><Icon className="h-3.5 w-3.5 text-brand" aria-hidden="true" />{label}</p><p className="mt-1 text-lg font-semibold tabular-nums">{value}</p></div>)}
+      {[[Flame, '연속', `${streak}일`], [Timer, '집중 시간', `${focus}분`], [Target, '이번 주', `${percent}%`]].map(([Icon, label, value]) => <div key={label} className="rounded-2xl border border-line bg-white p-3 text-center"><p className="flex items-center justify-center gap-1 text-xs text-muted"><Icon className="h-3.5 w-3.5 text-brand" aria-hidden="true" />{label}</p><p className="mt-1 text-lg font-semibold tabular-nums">{value}</p></div>)}
     </section>
 
     <section aria-label="오늘 할 일" className="rounded-3xl border border-line bg-white p-4 sm:p-5">

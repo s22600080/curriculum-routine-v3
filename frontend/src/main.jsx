@@ -542,7 +542,15 @@ import './styles.css';
       // 앱: 위젯과 알림에 오늘 할 일을 알리고, 뒤로 가기로 창을 닫는다
       useEffect(()=>{native()?.sync(JSON.stringify(token?nativeSnapshot(data,addDays(today,-1),addDays(today,14)):{slots:[],session:null}));},[data,token,today]);
       const canBack=!!token&&(focus||!!modal||mobile||view!=='today');
-      useEffect(()=>{native()?.canBack(canBack);},[canBack]);
+      const back=useRef(false);back.current=canBack;
+      useEffect(()=>{native()?.canBack(canBack);if(canBack)mark();},[canBack]);
+      // 웹: 뒤로 갈 곳이 있을 때만 발자국을 하나 남겨서, 뒤로 가기가 앱을 떠나지 않고 창이나 탭을 하나씩 닫게 한다
+      function mark(){if(!native()&&!history.state?.routine)history.pushState({routine:1},'');}
+      useEffect(()=>{
+        const on=()=>{if(!back.current)return;window.dispatchEvent(new Event('routine:back'));setTimeout(()=>{if(back.current)mark();},50);};
+        window.addEventListener('popstate',on);
+        return()=>window.removeEventListener('popstate',on);
+      },[]);
       useEffect(()=>{
         const on=()=>{if(focus)setFocus(false);else if(modal)setModal(null);else if(mobile)setMobile(false);else setView('today');};
         window.addEventListener('routine:back',on);
@@ -806,7 +814,7 @@ import './styles.css';
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line px-4 py-3">
-            {data.curricula.filter(c=>!c.archived).map(c=><span key={c.id} className="flex items-center gap-1.5 text-[10px] text-muted"><span className="w-1.5 h-1.5 rounded-full" style={{background:c.color}}/>{c.name}</span>)}
+            {data.curricula.filter(c=>!c.archived).map(c=><span key={c.id} className="flex min-w-0 max-w-full items-center gap-1.5 text-[10px] text-muted"><span className="w-1.5 h-1.5 shrink-0 rounded-full" style={{background:c.color}}/><span className="truncate">{c.name}</span></span>)}
             <span className="ml-auto hidden lg:inline text-[10px] text-muted">일정을 눌러 기록 · 끌어서 이동</span>
           </div>
         </section>;
@@ -989,6 +997,8 @@ import './styles.css';
           if(isFixed&&!f.getAll('days').length)return fail('고정 일정의 요일을 하나 이상 선택해 주세요.','title');
           if(isFixed&&f.get('start')===f.get('end'))return fail('시작과 종료 시간을 다르게 입력해 주세요.','end');
           const units=isCourse&&!edit?parseUnits(f.get('units'),+f.get('unitTotal')||60):[];
+          const wrong=units.find(u=>u.wrong);
+          if(wrong)return fail(wrong.wrong==='over'?`‘${wrong.title}’은 너무 길어요. 한 단원은 3,000분(50시간)까지예요. 단원을 나누어 적어 주세요.`:`‘${wrong.title}’의 시간이 0분이에요. 10분 이상으로 적거나 시간을 빼 주세요.`,'units');
           let result='';
           mutate(d=>{
             if(isCourse){
@@ -1044,7 +1054,7 @@ import './styles.css';
             <Field label="자료 링크 (선택)" id="task-url" hint="HTTPS 주소만 지원하며 새 창으로 열립니다."><input id="task-url" name="url" type="url" defaultValue={edit?.url||''} className={inputClass}/></Field>
             <Field label="먼저 끝낼 학습 (선택)" id="task-pre"><select id="task-pre" name="pre" defaultValue={edit?.pre||''} className={inputClass}><option value="">없음</option>{data.tasks.filter(t=>t.id!==edit?.id&&!t.archived).map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select></Field>
           </>}
-          {error&&<p ref={errorRef} role="alert" className="text-xs text-red-700">{error}</p>}
+          {error&&<p ref={errorRef} role="alert" className="sticky bottom-0 z-10 rounded-lg border border-red-200 bg-red-50 p-3 text-xs leading-5 text-red-800">{error}</p>}
           <button type="submit" className="w-full rounded-lg bg-brand hover:bg-[#5e43c1] text-white font-medium py-3 text-sm">{edit?'변경 내용 저장':isCourse?'커리큘럼 만들기':isFixed?'고정 일정 추가':'학습 추가하고 배치'}</button>
         </form>;
       });
@@ -1256,7 +1266,7 @@ import './styles.css';
             {activeSlot&&view!=='today'&&<div className="mb-4 rounded-xl border border-[#dcd1ef] bg-[#f5f1fc] px-4 py-3 flex flex-wrap items-center gap-3"><span className="w-2 h-2 rounded-full bg-brand"/><button type="button" onClick={()=>setFocus(true)} className="min-h-11 text-xs font-medium text-brand hover:underline">{taskOf(activeSlot)?.title}</button><span className="text-sm font-semibold tabular-nums text-brand ml-auto"><Elapsed session={data.session}>{clockText}</Elapsed></span><IconButton icon={data.session.running?Pause:Play} label={data.session.running?'타이머 일시정지':'타이머 재개'} onClick={toggleTimer}/></div>}
 
             {(view==='cal'||view==='today')&&!data.curricula.some(c=>!c.archived)&&<div className={view==='today'?'mt-6':'mb-5'}><EmptyState title="배울 것부터 적어 보세요" text="과목 이름과 단원 목록만 적으면 매일 할 만큼 나누어 시간표에 넣어 드려요." action="첫 커리큘럼 만들기" onClick={()=>setModal({type:'curriculum'})}/></div>}
-            {view==='today'?data.curricula.some(c=>!c.archived)&&<div className="mt-6"><TodayView partOf={s=>partOf(data,s)} slots={todaySlots} now={currentMinute(today)} taskOf={taskOf} courseOf={courseOf} statusText={STATUS} streak={streak(data,today)} focus={focusOn(data,today)} percent={thisWeek} overdue={pending.some(s=>s.day<today)?pending.length:0} activeId={activeSlot?.id} next={nextDay&&shortDate(nextDay)} onOpen={s=>setModal({type:'slot',id:s.id})} onStart={startSession} onFocus={()=>setFocus(true)} onAdd={()=>setModal({type:'task'})} onTidy={()=>setModal({type:'shutdown'})}/></div>:view==='cal'?<div className="grid xl:grid-cols-[minmax(0,1fr)_248px] gap-5 items-start"><CalendarView/><RightPanel/></div>:view==='board'?<BoardView/>:view==='plan'?<PlanView/>:<StatsView/>}
+            {view==='today'?data.curricula.some(c=>!c.archived)&&<div className="mt-6"><TodayView partOf={s=>partOf(data,s)} slots={todaySlots} now={currentMinute(today)} taskOf={taskOf} courseOf={courseOf} statusText={STATUS} streak={streak(data,today)} focus={focusOn(data,today)} percent={thisWeek} overdue={pending.some(s=>s.day<today)?pending.length:0} activeId={activeSlot?.id} next={nextDay&&shortDate(nextDay)} onOpen={s=>setModal({type:'slot',id:s.id})} onStart={startSession} onFocus={()=>setFocus(true)} onAdd={()=>setModal({type:'task'})} onTidy={()=>setModal({type:'shutdown'})}/></div>:view==='cal'?<div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_248px] gap-5 items-start"><CalendarView/><RightPanel/></div>:view==='board'?<BoardView/>:view==='plan'?<PlanView/>:<StatsView/>}
 
             <footer className="mt-6 flex flex-wrap gap-2 justify-between text-[10px] text-muted">
               <span>오늘의 작은 실천이 내일의 실력이 됩니다.</span><button type="button" className="hover:text-brand flex items-center gap-1" onClick={()=>setModal({type:'policies'})}><Lock className="w-2.5 h-2.5" aria-hidden="true"/>서버 저장 · v3</button>

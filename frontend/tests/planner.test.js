@@ -210,3 +210,12 @@ describe("내일로 미루기", () => {
     expect(plan.every((s) => s.day > today)).toBe(true);
   });
 });
+
+describe("단원 시간", () => {
+  it("너무 크거나 0인 시간은 말없이 바꾸지 않고 표시한다", () => {
+    const [big, zero, ok] = parseUnits("문학 99999분\n독서 0분\n문법 90분", 60);
+    expect([big.title, big.wrong]).toEqual(["문학", "over"]);
+    expect(zero.wrong).toBe("zero");
+    expect(ok).toEqual({ title: "문법", total: 90 });
+  });
+});
