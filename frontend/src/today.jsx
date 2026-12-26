@@ -5,12 +5,12 @@ const pad = (n) => String(n).padStart(2, '0');
 const hm = (n) => `${pad(Math.floor(n / 60))}:${pad(n % 60)}`;
 
 /** 앱을 열면 처음 보이는 화면: 지금 할 것 하나와 오늘 목록 */
-export function TodayView({ slots, now, taskOf, courseOf, statusText, streak, focus, percent, overdue, activeId, next, onOpen, onStart, onFocus, onAdd, onTidy }) {
+export function TodayView({ slots, now, partOf = () => '', taskOf, courseOf, statusText, streak, focus, percent, overdue, activeId, next, onOpen, onStart, onFocus, onAdd, onTidy }) {
   const done = slots.filter((s) => s.status === 'DONE').length;
   const open = slots.filter((s) => s.status === 'PLANNED');
   // 지금 시간에 걸친 것, 다음 것, 지나간 것 순서로 하나를 고른다
   const hero = open.find((s) => s.id === activeId) ?? open.find((s) => s.start + s.dur > now) ?? open[0];
-  const name = (s) => `${s.kind === 'review' ? '복습 · ' : ''}${taskOf(s)?.title ?? '학습'}`;
+  const name = (s) => `${s.kind === 'review' ? '복습 · ' : ''}${taskOf(s)?.title ?? '학습'}${partOf(s) ? ` (${partOf(s)})` : ''}`;
   return <div className="mx-auto max-w-2xl space-y-4">
     {overdue > 0 && <button type="button" onClick={onTidy} className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-[#fcf1e2] px-4 text-left text-sm text-[#7a4c12]"><span className="flex-1">기록하지 않은 지난 학습이 {overdue}개 있어요</span><span className="font-semibold">정리하기</span><ChevronRight className="h-4 w-4" aria-hidden="true" /></button>}
 
@@ -25,7 +25,7 @@ export function TodayView({ slots, now, taskOf, courseOf, statusText, streak, fo
     </section>}
 
     <section aria-label="오늘 요약" className="grid grid-cols-3 gap-2">
-      {[[Flame, '연속', `${streak}일`], [Timer, '오늘 집중', `${focus}분`], [Target, '이번 주', `${percent}%`]].map(([Icon, label, value]) => <div key={label} className="rounded-2xl border border-line bg-white p-3 text-center"><p className="flex items-center justify-center gap-1 text-xs text-muted"><Icon className="h-3.5 w-3.5 text-brand" aria-hidden="true" />{label}</p><p className="mt-1 text-lg font-semibold tabular-nums">{value}</p></div>)}
+      {[[Flame, '연속', `${streak}일`], [Timer, '집중 시간', `${focus}분`], [Target, '이번 주', `${percent}%`]].map(([Icon, label, value]) => <div key={label} className="rounded-2xl border border-line bg-white p-3 text-center"><p className="flex items-center justify-center gap-1 text-xs text-muted"><Icon className="h-3.5 w-3.5 text-brand" aria-hidden="true" />{label}</p><p className="mt-1 text-lg font-semibold tabular-nums">{value}</p></div>)}
     </section>
 
     <section aria-label="오늘 할 일" className="rounded-3xl border border-line bg-white p-4 sm:p-5">
