@@ -141,12 +141,11 @@ def token_hash(token: str) -> str:
 
 def client_ip(request: Request) -> str:
     """Vercel/프록시 뒤에서의 클라이언트 IP. 헤더가 없으면 소켓 주소를 쓴다."""
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()[:64]
-    real = request.headers.get("x-real-ip", "").strip()
-    if real:
-        return real[:64]
+    # Vercel이 직접 채우는 값부터 믿는다. x-forwarded-for의 왼쪽은 보내는 사람이 꾸밀 수 있어 맨 오른쪽만 쓴다.
+    for name in ("x-vercel-forwarded-for", "x-real-ip", "x-forwarded-for"):
+        value = request.headers.get(name, "").rsplit(",", 1)[-1].strip()
+        if value:
+            return value[:64]
     return (request.client.host if request.client else "")[:64]
 
 
