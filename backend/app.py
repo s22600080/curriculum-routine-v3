@@ -218,7 +218,7 @@ def validate_state(d: Any) -> Optional[str]:
     if not is_finite_number(d.get("revision")) or d["revision"] < 1:
         return "revision이 올바르지 않아요."
     if not is_finite_number(d.get("save")) or not 0 <= d["save"] <= 240:
-        return "세이브 잔액이 범위를 벗어났어요."
+        return "모은 휴식이 범위를 벗어났어요."
     for key in ("curricula", "tasks", "slots", "fixed", "ledger", "closed"):
         if not isinstance(d.get(key), list):
             return f"{key} 목록이 없어요."

@@ -410,7 +410,7 @@ def _save_ledger(conn, uid, doc, epoch, current):
     for e in reversed(pending):
         amount = int(e["amount"])
         if amount == 0:
-            raise RelationalError("세이브 변동이 0분인 기록은 저장할 수 없어요.")
+            raise RelationalError("모은 휴식의 변동이 0분인 기록은 저장할 수 없어요.")
         row_id = conn.execute(
             "INSERT INTO cr.save_ledger (user_id, transaction_type, amount_minutes, idempotency_key, created_at) "
             "VALUES (%s, %s, %s, %s, clock_timestamp()) RETURNING ledger_id",
