@@ -245,7 +245,7 @@ await check('인터넷이 끊겨도 열리고, 돌아오면 저장된다', async
 });
 await check('백업 파일을 저장한다', async () => {
   await click('button[aria-label="데이터 백업 관리"]');
-  await click('text=JSON 백업 내보내기');
+  await click('text=백업 파일 내보내기');
   await until('저장 화면', () => /documentsui/i.test(focus()));
   await wait(1500);
   tapText('text="SAVE"');
@@ -263,7 +263,7 @@ await check('처리방침을 열고 뒤로 돌아온다', async () => {
 await check('모든 화면이 옆으로 넘치지 않는다 (글자 1.5배)', async () => {
   sh('settings put system font_scale 1.5');
   await wait(1500);
-  for (const [i, n] of ['주간 시간표', '일간 보드', '계획·설정', '학습 현황', '오늘'].entries()) {
+  for (const [i, n] of ['주간 시간표', '요일 보드', '계획·설정', '학습 현황', '오늘'].entries()) {
     await tab(n);
     await wait(700);
     shot(`2${i}-big`);
