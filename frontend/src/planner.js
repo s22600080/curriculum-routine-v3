@@ -132,14 +132,39 @@ function earlierEnd(data,queue,index){
   });
   return end;
 }
+// 목표일까지 고르게 나눌 때 쓰는 날들. 밀릴 때를 위해 끝의 며칠(최대 3일)은 비워 둔다.
+function paceDays(data,course,today){
+  const span=daysBetween(today,course.end)+1,use=Math.max(1,span-Math.min(3,Math.floor(span/7))),out=[];
+  for(let i=0;i<Math.min(use,MAX_HORIZON);i++){
+    const day=addDays(today,i);
+    if(capacity(data,day)>=MIN_BLOCK&&!(i===0&&currentMinute(today)+MIN_BLOCK>=data.settings.end))out.push(day);
+  }
+  return out;
+}
+const isFast=(data,curId)=>Array.isArray(data.settings.fast)&&data.settings.fast.includes(curId);
+// 지금까지 놓은 분량의 비율만큼 날짜를 앞으로 옮긴다. 절반을 놓았으면 다음 조각은 기간의 절반쯤부터 찾는다.
+function pacer(data,course,tasks,today){
+  const left=()=>tasks.reduce((a,t)=>a+remaining(data,t.id),0),total=left(),days=isFast(data,course.id)?[]:paceDays(data,course,today);
+  return ()=>days.length&&total?days[Math.min(days.length-1,Math.floor((total-left())/total*days.length))]:today;
+}
+// 새 커리큘럼을 놓는다. 고르게 나누다 목표일을 넘기면 앞에서부터 채운다.
+export function placeCourse(data,curId,today=serviceToday()){
+  const course=data.curricula.find(c=>c.id===curId),tasks=data.tasks.filter(t=>t.cur===curId&&!t.archived).sort((a,b)=>a.position-b.position);
+  if(!course)return;
+  const kept=data.slots.slice(),from=pacer(data,course,tasks,today);
+  for(let changed=true;changed;)changed=tasks.some(t=>remaining(data,t.id)>=MIN_BLOCK&&placeNext(data,t,from()));
+  if(!deadlineReport(data,curId).late)return;
+  data.slots=kept;
+  tasks.forEach(t=>placeAll(data,t.id,today));
+}
 // urgentFirst: 목표일이 가까운 커리큘럼부터 채운다. 아니면 커리큘럼을 번갈아 배치한다. 단원은 늘 앞에서부터 나간다.
-function arrange(original,urgentFirst,inOrder){
+function arrange(original,urgentFirst,inOrder,pace){
   const data=clone(original),today=serviceToday();
   data.slots=data.slots.filter(keepSlot(data,today));
   const queues=data.curricula.filter(c=>!c.archived).sort((a,b)=>a.end.localeCompare(b.end))
-    .map(c=>data.tasks.filter(t=>t.cur===c.id&&!t.archived).sort((a,b)=>a.position-b.position));
+    .map(c=>{const list=data.tasks.filter(t=>t.cur===c.id&&!t.archived).sort((a,b)=>a.position-b.position);list.from=pace?pacer(data,c,list,today):()=>today;return list;});
   const step=queue=>{
-    for(const [i,task] of queue.entries())if(remaining(data,task.id)>=MIN_BLOCK&&placeNext(data,task,today,inOrder?earlierEnd(data,queue,i):null))return true;
+    for(const [i,task] of queue.entries())if(remaining(data,task.id)>=MIN_BLOCK&&placeNext(data,task,queue.from(),inOrder?earlierEnd(data,queue,i):null))return true;
     return false;
   };
   for(let changed=true;changed;){
@@ -156,8 +181,8 @@ export function calculatePlan(original){
   const late=data=>data.curricula.reduce((sum,c)=>sum+deadlineReport(data,c.id).late,0);
   let best=null,least=Infinity;
   // 보기 좋은 순서부터 시도하고, 목표일을 넘길 때만 더 빡빡한 방식을 쓴다.
-  for(const [urgentFirst,inOrder] of [[false,true],[true,true],[true,false]]){
-    const plan=arrange(original,urgentFirst,inOrder),amount=late(plan);
+  for(const [urgentFirst,inOrder,pace] of [[false,true,true],[false,true],[true,true],[true,false]]){
+    const plan=arrange(original,urgentFirst,inOrder,pace),amount=late(plan);
     if(amount<least){best=plan;least=amount;}
     if(!amount)break;
   }
@@ -182,6 +207,13 @@ export function parseUnits(text,fallback){
     const title=(total?m[1]:line).trim().slice(0,60);
     return {title,total:Math.min(3000,Math.max(MIN_BLOCK,total||fallback))};
   }).filter(u=>u.title);
+}
+// 한 단원을 여러 번에 나눠 할 때 몇 번째인지. 한 번뿐이면 빈 글자.
+export function partOf(data,slot){
+  if(!slot||slot.kind!=='study')return '';
+  const all=data.slots.filter(s=>s.task===slot.task&&s.kind==='study'&&s.status!=='CANCELLED'&&s.status!=='MISSED').sort((a,b)=>a.day===b.day?a.start-b.start:a.day<b.day?-1:1);
+  const i=all.findIndex(s=>s.id===slot.id);
+  return i<0||all.length<2?'':`${i+1}/${all.length}`;
 }
 // 꾸준히 이어 온 날 수. 배치된 학습이 없던 날과 공식 휴식일은 끊긴 것으로 치지 않는다.
 export function streak(data,today){

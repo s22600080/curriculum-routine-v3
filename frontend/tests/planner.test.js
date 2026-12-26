@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, addFocus, blockSize, calculatePlan, capacity, deadlineReport, fixedFor, focusOn, parseUnits, placeAll, remaining, serviceToday, streak } from "../src/planner.js";
+import { addDays, addFocus, blockSize, calculatePlan, capacity, deadlineReport, fixedFor, focusOn, parseUnits, partOf, placeAll, placeCourse, remaining, serviceToday, streak } from "../src/planner.js";
 import { nativeSnapshot } from "../src/native.js";
 
 const today = serviceToday();
@@ -128,5 +128,40 @@ describe('이어 온 날과 집중 시간',()=>{
     expect(n.slots.map(z=>[z.id,z.title,z.color])).toEqual([['b','복습 · 함수','#123456'],['a','함수','#123456']]);
     expect(n.session).toEqual({id:'a',title:'함수',end:1000000-60000+30*60000});
     expect(nativeSnapshot({...d,session:{...d.session,running:false}},'2026-01-01','2026-01-10').session).toBeNull();
+  });
+});
+
+describe("목표일까지 고르게 나누기", () => {
+  const units = [90, 60, 120, 60, 90].map((n, i) => task("u" + i, "a", n, i, { pre: i ? "u" + (i - 1) : "" }));
+  const lastDay = (d) => d.slots.map((s) => s.day).sort().at(-1);
+  it("4주 계획을 며칠 만에 몰아넣지 않고, 목표일도 지킨다", () => {
+    const d = base({ curricula: [course("a", 28)], tasks: units });
+    placeCourse(d, "a", today);
+    units.forEach((u) => expect(remaining(d, u.id)).toBe(0));
+    expect(lastDay(d) >= addDays(today, 18)).toBe(true);
+    expect(deadlineReport(d, "a").late).toBe(0);
+    const plan = calculatePlan(d);
+    expect(lastDay(plan) >= addDays(today, 18)).toBe(true);
+    const first = units.map((u) => plan.slots.filter((s) => s.task === u.id).map(at).sort()[0]);
+    expect([...first].sort()).toEqual(first);
+  });
+  it("빨리 끝내기를 고르면 앞에서부터 채운다", () => {
+    const d = base({ curricula: [course("a", 28)], tasks: units });
+    d.settings.fast = ["a"];
+    placeCourse(d, "a", today);
+    expect(lastDay(d) <= addDays(today, 7)).toBe(true);
+  });
+  it("빠듯하면 목표일을 지키는 것이 먼저다", () => {
+    const make = () => base({ curricula: [course("a", 6)], tasks: [task("t", "a", 560, 0)] });
+    const d = make(), packed = make();
+    placeCourse(d, "a", today); placeAll(packed, "t", today);
+    expect(deadlineReport(d, "a").late).toBeLessThanOrEqual(deadlineReport(packed, "a").late);
+  });
+  it("몇 번째 조각인지 알려 준다", () => {
+    const d = base({ curricula: [course("a", 28)], tasks: [task("t", "a", 90, 0), task("one", "a", 30, 1)] });
+    placeCourse(d, "a", today);
+    const t = d.slots.filter((s) => s.task === "t").sort((a, b) => (at(a) < at(b) ? -1 : 1));
+    expect(t.map((s) => partOf(d, s))).toEqual(["1/3", "2/3", "3/3"]);
+    expect(partOf(d, d.slots.find((s) => s.task === "one"))).toBe("");
   });
 });
