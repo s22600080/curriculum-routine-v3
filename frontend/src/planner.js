@@ -230,6 +230,18 @@ export function shiftBack(data,slotId,from){
   }
   return data.slots.find(s=>s.id===slotId);
 }
+// 단원 하나를 위(-1)나 아래(1)로 옮긴다. 적은 순서대로 배우던 과정이면 선행도 새 순서로 다시 잇는다.
+export function moveTask(data,taskId,by){
+  const task=data.tasks.find(t=>t.id===taskId),list=data.tasks.filter(t=>t.cur===task.cur&&!t.archived).sort((a,b)=>a.position-b.position);
+  const i=list.indexOf(task),j=i+by;
+  if(j<0||j>=list.length)return false;
+  const chained=list.length>1&&list.every((t,k)=>t.pre===(k?list[k-1].id:''));
+  [task.position,list[j].position]=[list[j].position,task.position];
+  [list[i],list[j]]=[list[j],list[i]];
+  if(chained)list.forEach((t,k)=>{t.pre=k?list[k-1].id:'';});
+  else if(list.some((t,k)=>list.findIndex(x=>x.id===t.pre)>k))throw new Error('먼저 끝낼 학습으로 정한 단원보다 앞으로는 옮길 수 없어요.');
+  return true;
+}
 // 목표일 안에 못 끝내는 분량. late = 목표일 뒤로 밀린 분 + 아예 자리를 못 찾은 분
 export function deadlineReport(data,curId){
   const course=data.curricula.find(c=>c.id===curId);

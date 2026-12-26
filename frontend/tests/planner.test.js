@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, addFocus, blockSize, calculatePlan, capacity, deadlineReport, fixedFor, focusOn, parseUnits, partOf, placeAll, placeCourse, remaining, shiftBack, serviceToday, streak } from "../src/planner.js";
+import { addDays, addFocus, blockSize, calculatePlan, capacity, deadlineReport, fixedFor, focusOn, moveTask, parseUnits, partOf, placeAll, placeCourse, remaining, shiftBack, serviceToday, streak } from "../src/planner.js";
 import { nativeSnapshot } from "../src/native.js";
 
 const today = serviceToday();
@@ -217,5 +217,18 @@ describe("단원 시간", () => {
     expect([big.title, big.wrong]).toEqual(["문학", "over"]);
     expect(zero.wrong).toBe("zero");
     expect(ok).toEqual({ title: "문법", total: 90 });
+  });
+});
+
+describe("단원 순서", () => {
+  it("위아래로 옮기면 선행도 새 순서로 이어지고 일정이 따라온다", () => {
+    const d = base({ curricula: [course("a", 28)], tasks: ["x", "y", "z"].map((id, i, l) => task(id, "a", 60, i, { pre: i ? l[i - 1] : "" })) });
+    placeCourse(d, "a", today);
+    expect(moveTask(d, "z", -1)).toBe(true);
+    const list = [...d.tasks].sort((a, b) => a.position - b.position);
+    expect(list.map((t) => [t.id, t.pre])).toEqual([["x", ""], ["z", "x"], ["y", "z"]]);
+    const plan = calculatePlan(d), first = (id) => plan.slots.filter((s) => s.task === id).map(at).sort()[0];
+    expect(first("x") < first("z") && first("z") < first("y")).toBe(true);
+    expect(moveTask(d, "x", -1)).toBe(false);
   });
 });
