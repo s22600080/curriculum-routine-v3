@@ -5,7 +5,7 @@ const pad = (n) => String(n).padStart(2, '0');
 const hm = (n) => `${pad(Math.floor(n / 60))}:${pad(n % 60)}`;
 
 /** 앱을 열면 처음 보이는 화면: 지금 할 것 하나와 오늘 목록 */
-export function TodayView({ slots, now, partOf = () => '', taskOf, courseOf, statusText, streak, focus, percent, overdue, activeId, next, onOpen, onStart, onFocus, onAdd, onTidy }) {
+export function TodayView({ slots, now, partOf = () => '', taskOf, courseOf, statusText, streak, focus, percent, overdue, activeId, next, fresh, onOpen, onStart, onFocus, onAdd, onTidy }) {
   const done = slots.filter((s) => s.status === 'DONE').length;
   const open = slots.filter((s) => s.status === 'PLANNED');
   // 지금 시간에 걸친 것, 다음 것, 지나간 것 순서로 하나를 고른다
@@ -24,9 +24,10 @@ export function TodayView({ slots, now, partOf = () => '', taskOf, courseOf, sta
       </div>
     </section>}
 
-    <section aria-label="오늘 요약" className="grid grid-cols-3 gap-2">
+    {/* 첫날에는 0뿐인 숫자 대신 할 일 하나만 말한다 */}
+    {fresh && hero ? <p className="rounded-2xl border border-line bg-white px-4 py-3 text-sm leading-6 text-muted">공부를 시작할 때 <b className="text-ink">집중 시작</b>을, 이미 끝냈으면 <b className="text-ink">바로 기록</b>을 누르면 돼요. 못 한 날은 다음 날로 다시 넣어 드려요.</p> : <section aria-label="오늘 요약" className="grid grid-cols-3 gap-2">
       {[[Flame, '연속', `${streak}일`], [Timer, '집중 시간', `${focus}분`], [Target, '이번 주', `${percent}%`]].map(([Icon, label, value]) => <div key={label} className="rounded-2xl border border-line bg-white p-3 text-center"><p className="flex items-center justify-center gap-1 text-xs text-muted"><Icon className="h-3.5 w-3.5 text-brand" aria-hidden="true" />{label}</p><p className="mt-1 text-lg font-semibold tabular-nums">{value}</p></div>)}
-    </section>
+    </section>}
 
     <section aria-label="오늘 할 일" className="rounded-3xl border border-line bg-white p-4 sm:p-5">
       <div className="flex items-baseline justify-between"><h2 className="text-base font-semibold">오늘 할 일</h2><span className="text-sm text-muted tabular-nums">{done} / {slots.length}</span></div>
