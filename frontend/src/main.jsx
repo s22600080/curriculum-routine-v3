@@ -8,7 +8,7 @@ import {
   AlertCircle, Sun, User, Minus, List, Edit,
 } from 'lucide-react';
 import { currentSubscription, disablePush, enablePush, pushSupported } from './push.js';
-import { addDays, addFocus, blockSize, calculatePlan, capacity, clone, currentMinute, dateKey, dayIndex, deadlineReport, fixedFor, focusOn, moveTask, parseUnits, partOf, place, placeAll, placeCourse, remaining, serviceToday, shiftBack, streak, uid } from './planner.js';
+import { addDays, addFocus, blockSize, calculatePlan, capacity, clone, currentMinute, dateKey, dayIndex, deadlineReport, fixedFor, focusOn, moveTask, yieldFor, parseUnits, partOf, place, placeAll, placeCourse, remaining, serviceToday, shiftBack, streak, uid } from './planner.js';
 import { FocusScreen } from './focus.jsx';
 import { native, nativeSnapshot, saveText } from './native.js';
 import { TodayView } from './today.jsx';
@@ -62,11 +62,11 @@ import './styles.css';
       ['활성 세션','사용자당 실행 중 또는 일시정지 상태의 세션은 하나만 허용합니다.'],
       ['세션 방치','예정 시간의 3배 경과 시 확인하며 추가 3시간이 지나면 세션만 종료합니다. 결과는 자동 확정하지 않습니다.'],
       ['변경안 유효기간','변경안은 24시간 유효합니다. 기준 일정이 변경되면 다시 계산해야 합니다.'],
-      ['되돌리기','서버 변경 이력은 30일 기준이며 완료 기록은 보존합니다. 이 화면은 직전 작업의 로컬 스냅샷을 제공합니다.'],
+      ['되돌리기','방금 한 작업 하나를 되돌릴 수 있습니다. 완료 기록은 지워지지 않습니다.'],
       ['수동 자료','직접 등록한 자료는 제약 위반 경고 후 명시적 승인 시 허용하고 자동 배치는 차단합니다.'],
-      ['오프라인','서버 버전의 오프라인 동기화 범위는 실행 세션, 학습 결과, 개인 메모입니다.'],
+      ['오프라인','인터넷이 끊겨도 계속 쓸 수 있고, 다시 연결되면 저장합니다.'],
       ['자료 실행','자료는 외부 브라우저 또는 앱으로 엽니다. 타이머만으로 학습을 완료하지 않습니다.'],
-      ['서비스 구조','PostgreSQL과 단일 REST API를 사용합니다. 브라우저에는 오프라인 대비용 사본만 임시로 보관합니다.']
+      ['저장하는 곳','학습 기록은 계정에 저장하고, 이 기기에는 인터넷이 끊겼을 때 쓸 사본만 잠시 둡니다.']
     ];
 
     function createInitial() {
@@ -973,7 +973,7 @@ import './styles.css';
               <p className="mt-4 text-[10px] text-muted">단위: 분 · 복습을 포함한 실제 완료 분량 기준</p>
             </section>
             <section className="rounded-xl bg-white border border-line p-5 text-center">
-              <h2 className="font-semibold text-left">이번 주 달성률</h2>
+              <h2 className="font-semibold text-left">{weekName} 달성률</h2>
               <div className="relative w-36 h-36 mx-auto mt-6"><svg viewBox="0 0 120 120" className="w-full h-full -rotate-90" aria-hidden="true"><circle cx="60" cy="60" r="49" fill="none" stroke="#eeebf5" strokeWidth="9"/><circle cx="60" cy="60" r="49" fill="none" stroke="#7958cc" strokeWidth="9" strokeLinecap="round" strokeDasharray="307.88" strokeDashoffset={307.88*(1-Math.min(percent,100)/100)}/></svg><div className="absolute inset-0 grid place-content-center"><span className="text-[28px] font-semibold tabular-nums">{percent}%</span><span className="text-[10px] text-muted mt-1">조금씩 쌓이는 변화</span></div></div>
               <p className="text-xs text-muted mt-5">완료 {nf(actual)} / 예정 {nf(planned)}분</p>
             </section>
@@ -1031,8 +1031,9 @@ import './styles.css';
                 if(f.get('cap')){d.settings.cap=+f.get('cap');d.settings.weekend=+f.get('weekend');}
                 if(!f.get('even'))d.settings.fast=[...(d.settings.fast||[]),item.id];
                 placeCourse(d,item.id,today);
+                if(yieldFor(d,item.id))result='목표일이 가까워서 다른 과목의 일정을 뒤로 옮기고 넣었어요.';
               }
-              result=lateMessage(d,item.id);
+              result=lateMessage(d,item.id)||result;
             }else if(isFixed){
               const item={id:edit?.id||uid(),title,days:f.getAll('days').map(Number),start:minutes(f.get('start')),end:minutes(f.get('end'))};
               if(edit)d.fixed=d.fixed.map(x=>x.id===edit.id?item:x);else d.fixed.push(item);
@@ -1194,12 +1195,12 @@ import './styles.css';
           {!pending.length&&<p className="text-sm text-muted text-center py-5">{todaySlots.some(s=>s.status==='PLANNED')?'지나간 일정은 모두 정리했어요.':'정리할 일정이 없어요. 편안한 저녁 보내세요.'}</p>}
           <Button primary className="w-full mt-4" onClick={()=>mutate(d=>{if(!d.closed.includes(today))d.closed.push(today);},'오늘의 마감을 기록했어요. 미기록 학습은 그대로 보존했어요.')}>하루 마감 기록</Button>
         </Modal>;
-        if(modal.type==='policies')return <Modal {...shared} wide title="확정 정책 및 저장 안내" description="커리큘럼 루틴 v2.1 · 16개 구현 기준">
-          <div className="rounded-lg bg-[#f5f1fc] text-[#65469e] text-xs leading-6 p-4 mb-5">학습 데이터는 계정별로 서버(PostgreSQL)에 저장되고 여러 기기에서 함께 봅니다. 변경은 서버 버전(revision)을 확인해 저장하며, 다른 기기에서 먼저 바뀌면 충돌을 알려 드립니다. 일정 시작 전 푸시 알림은 알림 메뉴에서 기기별로 켤 수 있습니다. AI 코치는 아직 연결되지 않았습니다.</div>
+        if(modal.type==='policies')return <Modal {...shared} wide title="계획이 움직이는 규칙" description="학습을 나누고, 미루고, 저장하는 방식이에요.">
+          <div className="rounded-lg bg-[#f5f1fc] text-[#65469e] text-xs leading-6 p-4 mb-5">학습 데이터는 계정별로 저장되고 여러 기기에서 함께 봅니다. 다른 기기에서 먼저 바뀌면 충돌을 알려 드립니다. 일정 시작 전 푸시 알림은 알림 메뉴에서 기기별로 켤 수 있습니다.</div>
           <ol className="divide-y divide-line">{POLICIES.map(([title,text],i)=><li key={title} className="py-3"><h3 className="text-xs font-semibold">{i+1}. {title}</h3><p className="text-xs text-muted leading-6 mt-1">{text}</p></li>)}</ol>
         </Modal>;
         if(modal.type==='backup')return <Modal {...shared} title="내 학습 데이터 관리" description="학습 데이터는 계정별로 서버에 저장되고, 이 브라우저에는 사본이 남아요. 중요한 기록은 정기적으로 백업하세요.">
-          <div className="space-y-3"><Button className="w-full" icon={Download} onClick={()=>download()}>JSON 백업 내보내기</Button><Button className="w-full" icon={Upload} onClick={()=>fileRef.current?.click()}>백업 파일 가져오기</Button><Button className="w-full !text-red-700" icon={Trash2} onClick={()=>setModal({type:'reset'})}>모든 데이터 초기화</Button><p className="text-[11px] text-muted leading-6">현재 React 화면에서 내보낸 스키마 21 백업을 지원합니다. 첨부된 이전 프로토타입의 v4 데이터는 별도 이관이 필요합니다.</p></div>
+          <div className="space-y-3"><Button className="w-full" icon={Download} onClick={()=>download()}>백업 파일 내보내기</Button><Button className="w-full" icon={Upload} onClick={()=>fileRef.current?.click()}>백업 파일 가져오기</Button><Button className="w-full !text-red-700" icon={Trash2} onClick={()=>setModal({type:'reset'})}>모든 데이터 초기화</Button><p className="text-[11px] text-muted leading-6">이 앱에서 내보낸 백업 파일만 가져올 수 있어요.</p></div>
         </Modal>;
         if(modal.type==='import')return <Modal {...shared} title="백업 파일을 가져올까요?" description="현재 데이터가 파일 내용으로 교체됩니다. 직전 작업 되돌리기로 복원할 수 있어요."><div className="text-xs text-muted mb-5">커리큘럼 {modal.parsed.curricula.length}개 · 학습 {modal.parsed.tasks.length}개 · 일정 {modal.parsed.slots.length}개</div><Button primary className="w-full" onClick={()=>{setUndo(clone(data));setData({...modal.parsed,session:null,revision:data.revision+1});close();notify('백업을 가져왔어요. 진행 중이던 타이머는 재개하지 않았어요.');}}>현재 데이터를 백업으로 교체</Button></Modal>;
         if(modal.type==='deleteTask')return <Modal {...shared} title="이 학습을 삭제할까요?" description="예정된 일정은 취소되고, 완료 기록은 보관됩니다.">
@@ -1259,7 +1260,7 @@ import './styles.css';
               <div className="flex gap-2"><Button icon={RefreshCw} onClick={openPreview}>자동 배치</Button><Button primary icon={Plus} onClick={()=>setModal({type:'task'})}>학습 추가</Button></div>
             </div>
 
-            {view!=='today'&&<><section className={`${view==='stats'?'grid':'hidden md:grid'} grid-cols-2 md:grid-cols-4 mt-6 rounded-xl border border-line bg-white shadow-panel overflow-hidden`} aria-label="이번 주 핵심 지표">
+            {view!=='today'&&<><section className={`${view==='stats'?'grid':'hidden md:grid'} grid-cols-2 md:grid-cols-4 mt-6 rounded-xl border border-line bg-white shadow-panel overflow-hidden`} aria-label={`${weekName} 핵심 지표`}>
               {[
                 {label:`${weekName} 학습`,value:nf(planned),unit:'분',sub:`${weekly.length}개의 학습 일정`,icon:Calendar},
                 {label:'완료한 학습',value:nf(actual),unit:'분',sub:`${weekly.filter(s=>s.status==='DONE').length}개 일정 완료`,icon:CheckCircle},
@@ -1289,7 +1290,7 @@ import './styles.css';
             {view==='today'?data.curricula.some(c=>!c.archived)&&<div className="mt-6"><TodayView fresh={!data.slots.some(s=>s.status==='DONE'||s.status==='PARTIAL')&&!focusOn(data,today)} partOf={s=>partOf(data,s)} slots={todaySlots} now={currentMinute(today)} taskOf={taskOf} courseOf={courseOf} statusText={STATUS} streak={streak(data,today)} focus={focusOn(data,today)} percent={thisWeek} overdue={pending.some(s=>s.day<today)?pending.length:0} activeId={activeSlot?.id} next={nextDay&&shortDate(nextDay)} onOpen={s=>setModal({type:'slot',id:s.id})} onStart={startSession} onFocus={()=>setFocus(true)} onAdd={()=>setModal({type:'task'})} onTidy={()=>setModal({type:'shutdown'})}/></div>:view==='cal'?<div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_248px] gap-5 items-start"><CalendarView/><RightPanel/></div>:view==='board'?<BoardView/>:view==='plan'?<PlanView/>:<StatsView/>}
 
             <footer className="mt-6 flex flex-wrap gap-2 justify-between text-[10px] text-muted">
-              <span>오늘의 작은 실천이 내일의 실력이 됩니다.</span><button type="button" className="hover:text-brand flex items-center gap-1" onClick={()=>setModal({type:'policies'})}><Lock className="w-2.5 h-2.5" aria-hidden="true"/>서버 저장 · v3</button>
+              <span>오늘의 작은 실천이 내일의 실력이 됩니다.</span><button type="button" className="hover:text-brand flex items-center gap-1" onClick={()=>setModal({type:'policies'})}><Lock className="w-2.5 h-2.5" aria-hidden="true"/>{demo?'규칙 보기':'저장 안내'}</button>
               <button type="button" className="hover:text-brand" onClick={()=>requestLogout()}>로그아웃</button><button type="button" className="hover:text-brand" onClick={()=>setModal({type:'notifications'})}>알림</button><button type="button" className="hover:text-brand" onClick={()=>setModal({type:'security'})}>보안·기기</button><a href="/terms.html" className="hover:text-brand">이용약관</a><a href="/privacy.html" className="hover:text-brand">개인정보 처리방침</a><button type="button" className="hover:text-red-700" onClick={()=>setModal({type:'deleteAccount'})}>계정 삭제</button>
             </footer>
           </div>

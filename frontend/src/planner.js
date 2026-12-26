@@ -161,6 +161,15 @@ export function placeCourse(data,curId,today=serviceToday()){
   data.slots=kept;
   tasks.forEach(t=>placeAll(data,t.id,today));
 }
+// 새 과정이 목표일을 넘기면, 넉넉한 다른 과정이 자리를 비켜 준다. 다른 과정까지 목표일을 넘기게 되면 그대로 둔다.
+export function yieldFor(data,curId){
+  const before=new Map(data.curricula.map(c=>[c.id,deadlineReport(data,c.id).late]));
+  if(!before.get(curId))return false;
+  const plan=calculatePlan(data),late=id=>deadlineReport(plan,id).late;
+  if(late(curId)>=before.get(curId)||data.curricula.some(c=>c.id!==curId&&late(c.id)>before.get(c.id)))return false;
+  data.slots=plan.slots;
+  return true;
+}
 // urgentFirst: 목표일이 가까운 커리큘럼부터 채운다. 아니면 커리큘럼을 번갈아 배치한다. 단원은 늘 앞에서부터 나간다.
 function arrange(original,urgentFirst,inOrder,pace){
   const data=clone(original),today=serviceToday();
