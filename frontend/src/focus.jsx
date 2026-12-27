@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Pause, Play, X } from 'lucide-react';
 import { native } from './native.js';
+import { DialMarks } from './craft.jsx';
 
 const pad = (n) => String(n).padStart(2, '0');
 const text = (ms) => {
@@ -65,7 +66,7 @@ export function FocusScreen({ session, elapsedMs, minutes, title, course, url, o
 
   useEffect(() => {
     native()?.dark(true);
-    return () => native()?.dark(false);
+    return () => native()?.dark(document.documentElement.dataset.studyTheme === 'dark');
   }, []);
 
   useEffect(() => {
@@ -86,13 +87,13 @@ export function FocusScreen({ session, elapsedMs, minutes, title, course, url, o
   const R = 110, around = 2 * Math.PI * R, part = Math.min(1, spent / total);
   return <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label="집중 타이머" className="studio-focus-screen fixed inset-0 z-[60] flex flex-col overflow-y-auto bg-[#111827] p-5 text-white outline-none">
     <div className="flex justify-end"><button type="button" aria-label="작게 보기" onClick={onClose} className="grid h-12 w-12 place-items-center rounded-full hover:bg-white/10"><X className="h-6 w-6" aria-hidden="true" /></button></div>
-    <div className="m-auto flex w-full max-w-sm flex-col items-center py-4 text-center">
+    <div className="focus-console m-auto flex w-full max-w-sm flex-col items-center py-4 text-center"><p className="console-label">FOCUS DESK / SESSION 01</p>
       <p className="text-sm text-[#a5b4fc]">{course}</p>
       <h2 className="mt-1 text-xl font-semibold leading-snug">{title}</h2>
       <div className="relative my-8 w-64 max-w-full">
-        <svg viewBox="0 0 250 250" className="w-full -rotate-90" aria-hidden="true">
+        <svg viewBox="0 0 250 250" className="w-full -rotate-90" aria-hidden="true"><DialMarks/>
           <circle cx="125" cy="125" r={R} fill="none" stroke="#29344b" strokeWidth="12" />
-          <circle cx="125" cy="125" r={R} fill="none" stroke={left > 0 ? '#818cf8' : '#34d399'} strokeWidth="12" strokeLinecap="round" strokeDasharray={around} strokeDashoffset={around * (1 - part)} />
+          <circle cx="125" cy="125" r={R} fill="none" stroke={left > 0 ? '#3b5bdb' : '#d8f566'} strokeWidth="12" strokeLinecap="round" strokeDasharray={around} strokeDashoffset={around * (1 - part)} />
         </svg>
         <div className="absolute inset-0 grid place-content-center">
           <span role="timer" className="text-5xl font-semibold tabular-nums">{left > 0 ? text(left) : `+${text(left)}`}</span>

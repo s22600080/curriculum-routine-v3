@@ -2,6 +2,8 @@ name: android
 on:
   push:
     branches: [main, android-app, checkup]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions: { contents: read }
 concurrency:
@@ -79,7 +81,7 @@ jobs:
   # 서명 안 된 앱과 시험 결과를 app-build 가지에 둔다. 서명은 키를 가진 사람이 android/sign.sh로 한다.
   publish:
     needs: [build, device]
-    if: always()
+    if: always() && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
