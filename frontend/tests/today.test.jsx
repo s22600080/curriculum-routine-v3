@@ -19,6 +19,13 @@ function setup(over = {}) {
 afterEach(cleanup);
 
 describe('오늘 학습 스튜디오', () => {
+  it('Android E2E가 읽는 숫자와 단위를 하나의 인라인 기록으로 유지한다', () => {
+    setup({ streak: 1, focus: 31 });
+    const summary = screen.getByRole('region', { name: '오늘 요약' });
+    const values = [...summary.querySelectorAll('.metric-value strong')];
+    expect(values.map(el => el.textContent)).toEqual(['1일', '31분', '50%']);
+    expect(values.every(el => el.querySelector('.metric-unit')?.tagName === 'SPAN')).toBe(true);
+  });
   it('집중할 학습과 시간, 실제 완료 비율을 제공한다', () => {
     setup();
     expect(screen.getByRole('heading', { name: '다항식의 연산' })).toBeTruthy();

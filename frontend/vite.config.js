@@ -15,7 +15,7 @@ function appServiceWorker() {
       const revision = createHash("sha256").update(assets.join("\n")).digest("hex").slice(0, 10);
       const template = readFileSync(new URL("./build/sw-template.js", import.meta.url), "utf8");
       const source = template
-        .replace("__CACHE_NAME__", `curriculum-routine-${revision}`)
+        .replace("__CACHE_NAME__", `curriculum-routine-craft-v2-${revision}`)
         .replace(
           "__PRECACHE_URLS__",
           JSON.stringify([

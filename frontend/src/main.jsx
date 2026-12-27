@@ -5,13 +5,14 @@ import {
   ArrowRight, Plus, Search, Bell, Menu, X, Check, Clock, Play, Pause,
   RefreshCw, Download, Upload, Lock, Unlock, MoreHorizontal, Sparkles,
   CheckCircle, Info, ExternalLink, Target, Zap, Heart, Trash2, Folder,
-  AlertCircle, Sun, User, Minus, List, Edit, Timer,
+  AlertCircle, Sun, Moon, User, Minus, List, Edit, Timer,
 } from 'lucide-react';
 import { currentSubscription, disablePush, enablePush, pushSupported } from './push.js';
 import { addDays, addFocus, blockSize, calculatePlan, capacity, clone, currentMinute, dateKey, dayIndex, deadlineReport, fixedFor, focusOn, moveTask, yieldFor, parseUnits, partOf, place, placeAll, placeCourse, remaining, serviceToday, shiftBack, streak, uid } from './planner.js';
 import { FocusScreen } from './focus.jsx';
 import { native, nativeSnapshot, saveText } from './native.js';
 import { TodayView } from './today.jsx';
+import { PlannerAccent } from './craft.jsx';
 import './styles.css';
 
 
@@ -38,10 +39,10 @@ import './styles.css';
     const LAST_DAY = '2099-12-31'; // 연도 칸에 다섯 자리 이상이 들어가지 않게 한다
     const minutes = s => { const [h,m]=s.split(':').map(Number); return h*60+m; };
     const COLORS = [
-      {color:'#4f46e5',bg:'#eef2ff',text:'#4338ca'},
-      {color:'#0284c7',bg:'#f0f9ff',text:'#0369a1'},
-      {color:'#d97706',bg:'#fffbeb',text:'#92400e'},
-      {color:'#10b981',bg:'#ecfdf5',text:'#047857'}
+      {color:'#3b5bdb',bg:'#edf0ff',text:'#2943ac'},
+      {color:'#0b7285',bg:'#e3fafc',text:'#075865'},
+      {color:'#f59f00',bg:'#fff3bf',text:'#805000'},
+      {color:'#5c7c10',bg:'#edf8cd',text:'#3d5708'}
     ];
     const STATUS = {PLANNED:'예정',DONE:'완료',PARTIAL:'일부 완료',MISSED:'미실행',CANCELLED:'취소'};
     const NAV = [
@@ -219,15 +220,15 @@ import './styles.css';
       </div>;
       return <div className="auth-studio">
         <aside className="auth-story" aria-label="나의 학습 공간 소개">
-          <div className="auth-wordmark"><span className="studio-icon-box"><Layers className="h-5 w-5" aria-hidden="true"/></span><span>커리큘럼 루틴 <small>STUDY STUDIO / V3</small></span></div>
-          <div className="auth-story-content"><p className="studio-eyebrow">LESS NOISE. MORE FOCUS.</p><h2>계획은 가볍게.<br/>집중은 깊게.</h2><p className="auth-story-copy">배우고 싶은 것들을, 오늘 할 수 있는 만큼.<br/>나의 속도로 쌓아 가는 매일의 학습 공간.</p>
+          <div className="auth-wordmark"><span className="studio-icon-box"><Layers className="h-5 w-5" aria-hidden="true"/></span><span>커리큘럼 루틴 <small>ACADEMIC PLANNER / 02</small></span></div>
+          <div className="auth-story-content"><PlannerAccent className="auth-art"/><p className="studio-eyebrow">SMALL STEPS. SOLID ROUTINES.</p><h2>계획은 가볍게.<br/>집중은 깊게.</h2><p className="auth-story-copy">배우고 싶은 것들을, 오늘 할 수 있는 만큼.<br/>나의 속도로 쌓아 가는 매일의 학습 공간.</p>
             <div className="auth-preview" aria-hidden="true"><div className="flex items-center justify-between text-xs text-muted"><span>나의 루틴</span><span>하나씩, 차근차근</span></div><div className="auth-preview-row"><span className="auth-preview-check"><Check className="h-3 w-3"/></span><span>계획을 작은 학습으로 나누기</span><span className="studio-status status-done">완료</span></div><div className="auth-preview-row"><span className="auth-preview-active"><Play className="h-3 w-3"/></span><span>지금 할 학습에 집중하기</span><span className="text-xs text-brand">30 min</span></div><div className="auth-preview-line"><span/></div><p className="mt-4 text-[11px] text-muted">작은 실천이 모여, 단단한 실력이 돼요.</p></div>
           </div>
           <div className="auth-story-footer"><span><Calendar className="h-4 w-4" aria-hidden="true"/>나에게 맞는 시간표</span><span><Timer className="h-4 w-4" aria-hidden="true"/>온전한 집중</span><span><BarChart2 className="h-4 w-4" aria-hidden="true"/>쌓이는 기록</span></div>
         </aside>
         <div className="auth-form-wrap"><form onSubmit={submit} className="auth-form w-full space-y-4">
           <span className="studio-icon-box mb-6"><Layers className="h-5 w-5" aria-hidden="true"/></span>
-          <p className="studio-eyebrow">YOUR PERSONAL STUDY SPACE</p>
+          <p className="studio-eyebrow">YOUR FOCUS DESK / 02</p>
           <h1 className="text-2xl font-semibold tracking-tight">커리큘럼 루틴</h1>
           <p className="text-xs text-muted leading-5">{mode==='login'?'로그인하면 어느 기기에서든 같은 학습 계획을 볼 수 있어요.':mode==='recover'?'가입할 때 받은 복구 코드로 새 비밀번호를 정해요. 다른 기기에서는 모두 로그아웃돼요.':'새 계정을 만들고 학습 계획을 시작하세요.'}</p>
           {note&&<p role="status" className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs leading-5 text-amber-900">{note}</p>}
@@ -430,6 +431,12 @@ import './styles.css';
       const [undo,setUndo]=useState(null);
       const [settingsTab,setSettingsTab]=useState('curricula');
       const [focus,setFocus]=useState(false);
+      const [studyTheme,setStudyTheme]=useState(()=>{try{return localStorage.getItem('curriculum-routine-theme')==='dark'?'dark':'light';}catch{return 'light';}});
+      useEffect(()=>{
+        document.documentElement.dataset.studyTheme=studyTheme;
+        try{localStorage.setItem('curriculum-routine-theme',studyTheme);}catch{/* 테마 저장 실패는 학습을 막지 않는다 */}
+        native()?.dark(studyTheme==='dark');
+      },[studyTheme]);
       const [,refresh]=useState(0);
       const [storageError,setStorageError]=useState(false);
       const [token,setToken]=useState(()=>localStorage.getItem(TOKEN));
@@ -759,7 +766,7 @@ import './styles.css';
       const Sidebar=useStable(()=> <aside className="studio-sidebar flex h-full flex-col bg-white border-r border-line px-4 py-6">
         <a href="#" onClick={e=>{e.preventDefault();goTo('cal');}} className="flex items-center gap-2.5 px-2">
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand text-white"><Layers className="h-5 w-5" aria-hidden="true"/></span>
-          <span className="text-[17px] font-semibold tracking-tight">커리큘럼 루틴<span className="block text-[10px] font-normal text-muted mt-0.5">FOCUSED STUDY STUDIO</span></span>
+          <span className="text-[17px] font-semibold tracking-tight">커리큘럼 루틴<span className="block text-[10px] font-normal text-muted mt-0.5">ACADEMIC PLANNER / 02</span></span>
         </a>
         <div className="mt-9 px-3 text-[11px] font-medium tracking-wide text-muted">나의 학습 공간</div>
         <nav aria-label="주 메뉴" className="mt-3 space-y-1">
@@ -1004,7 +1011,7 @@ import './styles.css';
         </div>;
       });
       const EmptyState=useStable(function EmptyState({title,text,action,onClick}){
-        return <div className="studio-empty rounded-xl border border-dashed border-line bg-white py-12 px-5 text-center"><Folder className="w-8 h-8 text-brand mx-auto mb-4" aria-hidden="true"/><h2 className="font-semibold">{title}</h2><p className="text-xs text-muted mt-2 mb-5">{text}</p><Button primary onClick={onClick}>{action}</Button></div>;
+        return <div className="studio-empty rounded-xl border border-dashed border-line bg-white py-12 px-5 text-center"><PlannerAccent className="empty-art"/><h2 className="font-semibold">{title}</h2><p className="text-xs text-muted mt-2 mb-5">{text}</p><Button primary onClick={onClick}>{action}</Button></div>;
       });
 
       const EntityForm=useStable(function EntityForm({type,edit,cur,day}){
@@ -1261,6 +1268,7 @@ import './styles.css';
             <div className="flex items-center gap-2 sm:gap-4">
               <div className="relative hidden md:block"><Search className="absolute left-3 top-2.5 w-3.5 h-3.5 text-muted" aria-hidden="true"/><label htmlFor="global-search" className="sr-only">학습 검색</label><input id="global-search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="학습을 검색해 보세요" className="w-44 xl:w-52 rounded-lg bg-paper py-2 pl-9 pr-3 text-[11px] border border-transparent focus:bg-white"/></div>
               {syncLabel&&<span role="status" className="hidden md:inline text-[11px] text-muted">{syncLabel}</span>}
+              <IconButton icon={studyTheme==='dark'?Sun:Moon} label="다크 학습 모드" aria-pressed={studyTheme==='dark'} onClick={()=>setStudyTheme(studyTheme==='dark'?'light':'dark')}/>
               <IconButton icon={Download} label="데이터 백업 관리" onClick={()=>setModal({type:'backup'})}/>
               <span className="relative"><IconButton icon={Bell} label={`정리할 학습 ${pending.length}개`} onClick={()=>setModal({type:'shutdown'})}/>{pending.length>0&&<span className="absolute right-2 top-1.5 w-1.5 h-1.5 rounded-full bg-brand border border-white"/>}</span>
               <span className="hidden sm:block h-6 w-px bg-line"/>
@@ -1273,7 +1281,7 @@ import './styles.css';
             {storageError&&<div role="alert" className="mb-4 p-3 border border-red-200 bg-red-50 rounded-lg text-xs text-red-800">브라우저에 저장하지 못했어요. 데이터 백업에서 백업 파일을 내보내 주세요.</div>}
             {sync==='conflict'&&<div role="alert" className="mb-4 p-3 border border-amber-200 bg-amber-50 rounded-lg text-xs text-amber-900 flex flex-wrap items-center gap-3">다른 기기에서 먼저 바뀌어서 이 기기의 변경이 아직 저장되지 않았어요. 변경 내용은 이 기기에 백업되어 있어요. <button type="button" className="rounded-md bg-white border border-amber-300 px-2 py-1 font-semibold" onClick={()=>restoreLocal()}>내 변경 복원</button><button type="button" className="rounded-md bg-white border border-amber-300 px-2 py-1 font-semibold" onClick={()=>keepServer()}>서버 버전 사용 (내 변경 버림)</button></div>}
             <div className="studio-page-heading flex flex-wrap justify-between items-start gap-4">
-              <div><p className="studio-eyebrow mb-2">{view==='today'?'MAKE ROOM FOR FOCUS':'MY STUDY WORKSPACE'}</p><div className="flex items-center gap-2"><h1 className="text-[24px] sm:text-[26px] font-semibold tracking-tight leading-snug">{view==='today'?'오늘도, 나의 속도로':NAV.find(n=>n.id===view)?.label}</h1><span className="hidden sm:inline text-[10px] px-2 py-1 border border-[#c7d2fe] text-brand rounded-full bg-[#eef2ff]">나의 루틴</span></div><p className="text-xs text-muted mt-1">{view==='today'?`${shortDate(today)} ${DAY_NAMES[dayIndex(today)]}요일`:ABOUT_VIEW[view]}</p></div>
+              <div><p className="studio-eyebrow mb-2">{view==='today'?'DAILY PLANNER / 01':'MY STUDY WORKSPACE / 02'}</p><div className="flex items-center gap-2"><h1 className="text-[24px] sm:text-[26px] font-semibold tracking-tight leading-snug">{view==='today'?'오늘도, 나의 속도로':NAV.find(n=>n.id===view)?.label}</h1><span className="hidden sm:inline text-[10px] px-2 py-1 border border-[#c7d2fe] text-brand rounded-full bg-[#eef2ff]">나의 루틴</span></div><p className="text-xs text-muted mt-1">{view==='today'?`${shortDate(today)} ${DAY_NAMES[dayIndex(today)]}요일`:ABOUT_VIEW[view]}</p></div>
               <div className="flex gap-2"><Button icon={RefreshCw} onClick={openPreview}>자동 배치</Button><Button primary icon={Plus} onClick={()=>setModal({type:'task'})}>학습 추가</Button></div>
             </div>
 

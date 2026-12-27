@@ -25,6 +25,10 @@ jobs:
       - run: npm audit
       - run: npm test
       - run: npm run build
+      - name: Browser regression (Android text, native snapshot, 150% text layout)
+        run: node tests/browser-check.mjs
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
 
   import-check:
     runs-on: ubuntu-latest
