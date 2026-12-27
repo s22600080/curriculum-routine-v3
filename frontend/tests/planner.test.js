@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { addDays, addFocus, blockSize, calculatePlan, capacity, deadlineReport, fixedFor, focusOn, moveTask, yieldFor, parseUnits, partOf, placeAll, placeCourse, remaining, shiftBack, serviceToday, streak } from "../src/planner.js";
+import { describe, expect, it, vi } from "vitest";
+import { addDays, addFocus, blockSize, calculatePlan, capacity, deadlineReport, fixedFor, focusOn, moveTask, yieldFor, parseUnits, partOf, placeAll, placeCourse, remaining, shiftBack, serviceToday, streak, dateKey } from "../src/planner.js";
 import { nativeSnapshot } from "../src/native.js";
 
 const today = serviceToday();
@@ -251,5 +251,25 @@ describe("급한 새 과목", () => {
     const changed = yieldFor(d, "b");
     if (!changed) expect(JSON.stringify(d.slots)).toBe(kept);
     expect(deadlineReport(d, "a").late).toBeLessThanOrEqual(late);
+  });
+});
+ 
+describe("서비스 날짜 경계", () => {
+  it("오전 4시 전에는 전날, 4시부터는 오늘로 계산한다", () => {
+    vi.useFakeTimers();
+    try {
+      const at = (hour, minute) => new Date(2026, 11, 28, hour, minute, 0, 0);
+      vi.setSystemTime(at(0, 0));
+      expect(serviceToday()).toBe("2026-12-27");
+      vi.setSystemTime(at(3, 59));
+      expect(serviceToday()).toBe("2026-12-27");
+      vi.setSystemTime(at(4, 0));
+      expect(serviceToday()).toBe("2026-12-28");
+      vi.setSystemTime(at(23, 59));
+      expect(serviceToday()).toBe("2026-12-28");
+      expect(dateKey(new Date(2026, 11, 28, 3, 59))).toBe("2026-12-28");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
