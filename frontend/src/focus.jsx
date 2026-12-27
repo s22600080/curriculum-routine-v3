@@ -84,31 +84,31 @@ export function FocusScreen({ session, elapsedMs, minutes, title, course, url, o
   }, []);
 
   const R = 110, around = 2 * Math.PI * R, part = Math.min(1, spent / total);
-  return <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label="집중 타이머" className="fixed inset-0 z-[60] flex flex-col overflow-y-auto bg-[#211a38] p-5 text-white outline-none">
+  return <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label="집중 타이머" className="studio-focus-screen fixed inset-0 z-[60] flex flex-col overflow-y-auto bg-[#111827] p-5 text-white outline-none">
     <div className="flex justify-end"><button type="button" aria-label="작게 보기" onClick={onClose} className="grid h-12 w-12 place-items-center rounded-full hover:bg-white/10"><X className="h-6 w-6" aria-hidden="true" /></button></div>
     <div className="m-auto flex w-full max-w-sm flex-col items-center py-4 text-center">
-      <p className="text-sm text-[#c9b9f5]">{course}</p>
+      <p className="text-sm text-[#a5b4fc]">{course}</p>
       <h2 className="mt-1 text-xl font-semibold leading-snug">{title}</h2>
       <div className="relative my-8 w-64 max-w-full">
         <svg viewBox="0 0 250 250" className="w-full -rotate-90" aria-hidden="true">
-          <circle cx="125" cy="125" r={R} fill="none" stroke="#3a3158" strokeWidth="12" />
-          <circle cx="125" cy="125" r={R} fill="none" stroke={left > 0 ? '#a98bff' : '#6fd6ab'} strokeWidth="12" strokeLinecap="round" strokeDasharray={around} strokeDashoffset={around * (1 - part)} />
+          <circle cx="125" cy="125" r={R} fill="none" stroke="#29344b" strokeWidth="12" />
+          <circle cx="125" cy="125" r={R} fill="none" stroke={left > 0 ? '#818cf8' : '#34d399'} strokeWidth="12" strokeLinecap="round" strokeDasharray={around} strokeDashoffset={around * (1 - part)} />
         </svg>
         <div className="absolute inset-0 grid place-content-center">
           <span role="timer" className="text-5xl font-semibold tabular-nums">{left > 0 ? text(left) : `+${text(left)}`}</span>
-          <span className="mt-2 text-sm text-[#c9b9f5]">{left <= 0 ? '예정한 시간을 채웠어요' : session.running ? `${minutes}분 중 남은 시간` : '잠시 멈춤'}</span>
+          <span className="mt-2 text-sm text-[#a5b4fc]">{left <= 0 ? '예정한 시간을 채웠어요' : session.running ? `${minutes}분 중 남은 시간` : '잠시 멈춤'}</span>
         </div>
       </div>
       <div className="flex w-full gap-3">
         <button type="button" onClick={onToggle} className="flex min-h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-white/10 text-base font-medium hover:bg-white/15">
           {session.running ? <Pause className="h-5 w-5" aria-hidden="true" /> : <Play className="h-5 w-5" aria-hidden="true" />}{session.running ? '멈추기' : '이어서'}
         </button>
-        <button type="button" onClick={onFinish} className="flex min-h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-white text-base font-semibold text-[#4a33a3]">
+        <button type="button" onClick={onFinish} className="flex min-h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-white text-base font-semibold text-[#4338ca]">
           <Check className="h-5 w-5" aria-hidden="true" />마치고 기록
         </button>
       </div>
-      {url && <a href={url} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex min-h-12 items-center text-sm text-[#c9b9f5] underline">학습 자료 다시 열기</a>}
-      <button type="button" onClick={onStop} className="mt-2 min-h-12 px-4 text-sm text-[#c9b9f5]">기록하지 않고 타이머 끄기</button>
+      {url && <a href={url} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex min-h-12 items-center text-sm text-[#a5b4fc] underline">학습 자료 다시 열기</a>}
+      <button type="button" onClick={onStop} className="mt-2 min-h-12 px-4 text-sm text-[#a5b4fc]">기록하지 않고 타이머 끄기</button>
     </div>
   </div>;
 }
