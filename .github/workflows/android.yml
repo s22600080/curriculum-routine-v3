@@ -30,7 +30,7 @@ jobs:
           cp mapping/release/mapping.txt ../../../apks/
       - if: always()
         run: mkdir -p apks && cp android/build/reports/lint-results-release.txt apks/ || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: apks, path: apks }
   device:
     needs: build
@@ -76,7 +76,7 @@ jobs:
       - if: always()
         run: mkdir -p shots && cp /tmp/server.log shots/
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with: { name: "shots-${{ matrix.api }}", path: shots }
   # 서명 안 된 앱과 시험 결과를 app-build 가지에 둔다. 서명은 키를 가진 사람이 android/sign.sh로 한다.
   publish:
