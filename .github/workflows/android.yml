@@ -58,7 +58,7 @@ jobs:
           cd backend && nohup uvicorn app:app --host 127.0.0.1 --port 8000 > /tmp/server.log 2>&1 &
           sleep 8 && curl -fsS http://127.0.0.1:8000/health
         env: { DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/curriculum_routine' }
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: apks, path: apks }
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -85,7 +85,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { path: /tmp/b }
       - run: |
           cd /tmp/b && echo "$GITHUB_SHA" > commit.txt
