@@ -128,7 +128,8 @@ try {
     const personaErrors = [];
     personaPage.on('pageerror', e => personaErrors.push(e.message));
     await personaPage.goto(base);
-    for (const name of nav) {
+    const personaNav = i % 2 ? nav : [...nav].reverse();
+    for (const name of personaNav) {
       const menu = width >= 1024 ? '주 메뉴' : '하단 메뉴';
       await personaPage.getByRole('navigation', { name: menu, exact: true })
         .getByRole('button', { name, exact: true }).click();
