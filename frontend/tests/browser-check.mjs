@@ -109,6 +109,36 @@ try {
     assert.ok(await entry.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1,`${path}/font150 overflow`);
   }
   await entry.close();
+  // Fifty isolated persona contexts: each profile gets its own storage,
+  // viewport, theme and motion preference, then traverses all five main screens.
+  for (let i = 1; i <= 50; i++) {
+    const width = [320, 390, 768, 1440][(i - 1) % 4];
+    const personaContext = await browser.newContext({
+      viewport: { width, height: 900 },
+      colorScheme: i % 2 ? 'dark' : 'light',
+      reducedMotion: i % 3 === 0 ? 'reduce' : 'no-preference',
+    });
+    await personaContext.addInitScript(() => localStorage.setItem('curriculum-routine-token', 'browser-test'));
+    await personaContext.route('**/api/**', route => route.fulfill({
+      json: route.request().method() === 'PUT'
+        ? { revision: JSON.parse(route.request().postData()).data.revision }
+        : { data: null },
+    }));
+    const personaPage = await personaContext.newPage();
+    const personaErrors = [];
+    personaPage.on('pageerror', e => personaErrors.push(e.message));
+    await personaPage.goto(base);
+    for (const name of nav) {
+      const menu = width >= 1024 ? '주 메뉴' : '하단 메뉴';
+      await personaPage.getByRole('navigation', { name: menu, exact: true })
+        .getByRole('button', { name, exact: true }).click();
+      await overflow(`P${String(i).padStart(2, '0')}/${width}/${name}`);
+    }
+    assert.deepEqual(personaErrors, [], `P${i} JS errors`);
+    await personaContext.close();
+    if (i % 10 === 0) console.log(`PASS persona sessions ${i}`);
+  }
+  console.log('PASS: 50 isolated persona contexts × five navigation screens');
   console.log('PASS: login and all public policy screens at 320px / 150% text');
 } finally {
   await browser?.close();
