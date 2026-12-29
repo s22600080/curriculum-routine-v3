@@ -129,11 +129,17 @@ try {
     personaPage.on('pageerror', e => personaErrors.push(e.message));
     await personaPage.goto(base);
     const personaNav = i % 2 ? nav : [...nav].reverse();
-    for (const name of personaNav) {
+    for (const [step, name] of personaNav.entries()) {
       const menu = width >= 1024 ? '주 메뉴' : '하단 메뉴';
       await personaPage.getByRole('navigation', { name: menu, exact: true })
         .getByRole('button', { name, exact: true }).click();
       await overflow(`P${String(i).padStart(2, '0')}/${width}/${name}`);
+      if (i % 4 === 0 && step === 1) {
+        // Interruption-prone profile: leave mid-journey and recover after reload.
+        await personaPage.reload();
+        await personaPage.getByRole('navigation', { name: menu, exact: true }).waitFor();
+        await overflow(`P${String(i).padStart(2, '0')}/recovered-after-reload`);
+      }
     }
     assert.deepEqual(personaErrors, [], `P${i} JS errors`);
     await personaContext.close();
