@@ -681,6 +681,8 @@ def youtube_info(url: str, user_id=Depends(current_user_id)):
 
 DRAFT_PER_USER = 5      # 한 시간에 한 사람이 만들 수 있는 초안 수 (API 비용 보호)
 DRAFT_PER_HOUR = 40     # 서비스 전체
+OWN_KEY_PER_USER = 20   # 본인 키를 쓰는 사람 (서버 시간 보호)
+OWN_KEY = re.compile(r"[A-Za-z0-9._\-]{20,200}")
 
 
 class DraftRequest(BaseModel):
@@ -689,25 +691,33 @@ class DraftRequest(BaseModel):
     minutes: int = Field(ge=10, le=1_000_000)
 
 
-def count_draft(user_id) -> None:
+def count_draft(user_id, own: bool = False) -> None:
     """로그인 시도 표를 함께 쓴다(스키마 변경 없음). ip를 비워 로그인 제한과 섞이지 않게 한다."""
-    key = f"draft:{user_id}"
+    prefix = "owndraft:" if own else "draft:"
+    key = f"{prefix}{user_id}"
     with connect() as conn:
         with conn.transaction():
             row = conn.execute(
                 "SELECT count(*) FILTER (WHERE username = %s) AS mine, count(*) AS everyone FROM login_attempts "
-                "WHERE username LIKE 'draft:%%' AND failed_at > now() - make_interval(mins => 60)", (key,)).fetchone()
-            if row["mine"] >= DRAFT_PER_USER or row["everyone"] >= DRAFT_PER_HOUR:
+                "WHERE username LIKE %s AND failed_at > now() - make_interval(mins => 60)", (key, prefix + "%")).fetchone()
+            full = row["mine"] >= OWN_KEY_PER_USER if own else (
+                row["mine"] >= DRAFT_PER_USER or row["everyone"] >= DRAFT_PER_HOUR)
+            if full:
                 raise HTTPException(429, "커리큘럼 만들기를 너무 많이 눌렀어요. 한 시간 뒤에 다시 해 주세요.")
             conn.execute("INSERT INTO login_attempts (username, ip) VALUES (%s, '')", (key,))
 
 
 @app.post("/api/v1/curriculum/draft")
-def curriculum_draft(body: DraftRequest, user_id=Depends(current_user_id)):
+def curriculum_draft(body: DraftRequest, user_id=Depends(current_user_id),
+                     x_gemini_key: Optional[str] = Header(default=None)):
     link = youtube.parse_link(body.url)
     if not link:
         raise HTTPException(400, "유튜브 영상이나 재생목록 주소를 넣어 주세요.")
-    if not tutor.api_key():
+    # 본인 키는 이번 요청에만 쓰고 저장하거나 기록하지 않는다.
+    own = (x_gemini_key or "").strip()
+    if own and not OWN_KEY.fullmatch(own):
+        raise HTTPException(400, "Gemini 키 모양이 아니에요. 다시 복사해 주세요.")
+    if not own and not tutor.api_key():
         raise HTTPException(503, "AI 커리큘럼은 아직 설정 전이에요.")
     failed = HTTPException(502, "AI가 이 강의로 커리큘럼을 만들지 못했어요.")
     videos, video_url = None, ""
@@ -721,11 +731,16 @@ def curriculum_draft(body: DraftRequest, user_id=Depends(current_user_id)):
         videos = info["videos"]
     else:
         video_url = "https://www.youtube.com/watch?v=" + link[1]
-    count_draft(user_id)
+    count_draft(user_id, bool(own))
     try:
-        plan = tutor.generate(body.days, body.minutes, video_url, videos)
+        plan = tutor.generate(body.days, body.minutes, video_url, videos, own)
     except (OSError, ValueError) as error:
         logger.warning("curriculum draft failed: %s %s", type(error).__name__, getattr(error, "code", ""))
+        code = getattr(error, "code", None)
+        if code == 429:
+            raise HTTPException(429, "Gemini 사용 한도를 다 썼어요. 나중에 다시 해 주세요.")
+        if own and code in (400, 401, 403):
+            raise HTTPException(502, "넣은 Gemini 키로 요청하지 못했어요. 키를 확인해 주세요.")
         plan = None
     if not plan:
         raise failed

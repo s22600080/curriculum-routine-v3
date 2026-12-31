@@ -70,11 +70,12 @@ def parse_plan(response: dict) -> Optional[dict]:
         return None
 
 
-def generate(days: int, minutes: int, video_url: str = "", videos: Optional[list] = None) -> Optional[dict]:
+def generate(days: int, minutes: int, video_url: str = "", videos: Optional[list] = None,
+             key: str = "") -> Optional[dict]:
     model = os.getenv("GEMINI_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
     request = urllib.request.Request(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         data=json.dumps(request_body(prompt(days, minutes, videos), video_url)).encode(),
-        headers={"Content-Type": "application/json", "x-goog-api-key": api_key()}, method="POST")
+        headers={"Content-Type": "application/json", "x-goog-api-key": key or api_key()}, method="POST")
     with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
         return parse_plan(json.loads(response.read(2_000_000)))

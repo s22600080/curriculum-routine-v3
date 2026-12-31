@@ -24,12 +24,13 @@ import './styles.css';
 
     const STORE = 'curriculum-routine-react-v21';
     const TOKEN = 'curriculum-routine-token';
+    const GEMINI_KEY = 'curriculum-routine-gemini-key';
     const BASE_KEY = 'curriculum-routine-base';
     const CONFLICT_KEY = 'curriculum-routine-conflict-backup';
     const CORRUPT_KEY = 'curriculum-routine-corrupt-backup';
     const USER_KEY = 'curriculum-routine-user';
     const EXPIRED_PREFIX = 'curriculum-routine-expired:';
-    const LOCAL_KEYS = [TOKEN, STORE, BASE_KEY, CONFLICT_KEY, CORRUPT_KEY, USER_KEY];
+    const LOCAL_KEYS = [TOKEN, STORE, BASE_KEY, CONFLICT_KEY, CORRUPT_KEY, USER_KEY, GEMINI_KEY];
     const authHeaders = () => { const t = localStorage.getItem(TOKEN); return t ? { Authorization: 'Bearer ' + t } : {}; };
     const DAY_NAMES = ['일','월','화','수','목','금','토'];
     const nf = n => new Intl.NumberFormat('ko-KR').format(n);
@@ -476,7 +477,7 @@ import './styles.css';
             note='로그인이 만료됐어요. 저장되지 않은 변경은 이 기기에 보관했어요. 같은 아이디로 로그인하면 이어집니다.';
           }catch(e){return setSync('error');}
         }
-        [TOKEN,STORE,BASE_KEY,CONFLICT_KEY].forEach(k=>localStorage.removeItem(k));
+        [TOKEN,STORE,BASE_KEY,CONFLICT_KEY,GEMINI_KEY].forEach(k=>localStorage.removeItem(k));
         serverRev.current=null;setSync('idle');setAuthNote(note);setData(createInitial());setUndo(null);setModal(null);setToken(null);
       }
       function signedIn(newToken,username){
@@ -1024,12 +1025,15 @@ import './styles.css';
         const isCourse=type==='curriculum',isFixed=type==='fixed';
         const [loading,setLoading]=useState(false);
         const [note,setNote]=useState('');
+        const [ownKey,setOwnKey]=useState(()=>{try{return localStorage.getItem(GEMINI_KEY)||'';}catch(e){return '';}});
+        const keepKey=value=>{setOwnKey(value);try{value.trim()?localStorage.setItem(GEMINI_KEY,value.trim()):localStorage.removeItem(GEMINI_KEY);}catch(e){}};
         async function loadVideo(form){
           const link=form.elements.video.value.trim();
           if(!hasLink(link))return setError('유튜브 영상이나 재생목록 주소를 넣어 주세요.');
           if(!localStorage.getItem(TOKEN))return setError('링크 불러오기는 로그인한 뒤에 쓸 수 있어요. 챕터 목록을 단원 목록에 붙여 넣어도 돼요.');
           const end=form.elements.end.value;
           if(!isDay(end)||end<today||end>LAST_DAY)return setError('먼저 언제까지 끝낼지 목표일을 골라 주세요.');
+          if(ownKey.trim()&&!/^[A-Za-z0-9._-]{20,200}$/.test(ownKey.trim()))return setError('Gemini 키 모양이 아니에요. 다시 복사해 주세요.');
           setError('');setNote('');setLoading(true);
           // 목표일까지 실제로 낼 수 있는 시간을 요일별 상한과 쉬는 날로 센다.
           const settings=form.elements.cap?{...data.settings,cap:+form.elements.cap.value,weekend:+form.elements.weekend.value}:data.settings;
@@ -1037,7 +1041,7 @@ import './styles.css';
           for(let day=today;day<=end&&days<1100;day=addDays(day,1)){days++;available+=capacity({...data,settings},day);}
           const fill=(lines,title)=>{form.elements.units.value=lines.join('\n');if(!form.elements.title.value.trim())form.elements.title.value=title.slice(0,60);};
           try{
-            const made=await fetch('/api/v1/curriculum/draft',{method:'POST',headers:{...authHeaders(),'Content-Type':'application/json'},body:JSON.stringify({url:link,days,minutes:Math.max(10,available)})});
+            const made=await fetch('/api/v1/curriculum/draft',{method:'POST',headers:{...authHeaders(),'Content-Type':'application/json',...(ownKey.trim()?{'X-Gemini-Key':ownKey.trim()}:{})},body:JSON.stringify({url:link,days,minutes:Math.max(10,available)})});
             const plan=await made.json().catch(()=>({}));
             if(made.ok){fill(planLines(plan),plan.title);setNote(planSummary(plan,days,available));}
             else{
@@ -1119,6 +1123,11 @@ import './styles.css';
           {isCourse&&<Field label="목표일 (언제까지 끝낼까요?)" id="entity-end"><input id="entity-end" name="end" type="date" max={LAST_DAY} required min={edit?undefined:today} defaultValue={edit?.end||addDays(today,30)} className={inputClass}/></Field>}
           {isCourse&&!edit&&<>
             <Field label="유튜브 링크 (선택)" id="entity-video" hint="목표일을 고른 뒤 강의 주소를 넣고 누르면, 강의 내용에 맞춰 단계·실습·확인을 짜고 그날까지 나눠요."><div className="flex gap-2 [&>button]:shrink-0 [&>button]:whitespace-nowrap"><input id="entity-video" name="video" type="url" placeholder="https://youtu.be/..." className={inputClass}/><Button type="button" disabled={loading} onClick={e=>loadVideo(e.currentTarget.form)}>{loading?'짜는 중…':'커리큘럼 짜기'}</Button></div></Field>
+            <details className="rounded-lg border border-line p-3 text-xs leading-5"><summary className="cursor-pointer">내 Gemini 키 쓰기 (선택){ownKey?' · 사용 중':''}</summary>
+              <p className="my-2 text-muted">비워 두면 기본 키를 써요. 넣으면 내 사용량에서 차감돼요. 키는 이 브라우저에만 남고(로그아웃하면 지워져요), 요청할 때만 서버를 거쳐 Google로 보내요.</p>
+              <input type="password" autoComplete="off" aria-label="내 Gemini API 키" value={ownKey} onChange={e=>keepKey(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault();}} placeholder="API 키 붙여 넣기" className={inputClass}/>
+              <p className="mt-2"><a className="underline" href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">키 발급받기</a> — Google 로그인 → API 키 만들기 → 키 복사</p>
+            </details>
             {note&&<p role="status" className="whitespace-pre-line rounded-lg border border-line bg-paper p-3 text-xs leading-5">{note}</p>}
             <Field label="단원 목록 (선택)" id="entity-units" hint="한 줄에 하나씩 적으면 한꺼번에 배치해요. 뒤에 90분, 2시간처럼 적으면 그 시간을 써요."><textarea id="entity-units" name="units" rows="5" placeholder={'1장 함수 90분\n2장 극한 2시간\n3장 미분'} className={inputClass}/></Field>
             <Field label="시간을 안 적은 단원은 (분)" id="entity-unit-total"><input id="entity-unit-total" name="unitTotal" type="number" min="10" max="3000" step="5" defaultValue="60" className={inputClass}/></Field>
