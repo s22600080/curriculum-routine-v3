@@ -1,11 +1,14 @@
 """강의를 바탕으로 단계별 커리큘럼 초안을 만든다. GEMINI_API_KEY가 있을 때만 동작한다."""
 import json
 import os
+import time
 import re
+import urllib.error
 import urllib.request
 from typing import Optional
 
 DEFAULT_MODEL = "gemini-3.8-flash"
+FALLBACK_MODELS = ("gemini-3.6-flash", "gemini-3.5-flash-lite")
 TIMEOUT = 280
 MAX_ITEMS = 120
 
@@ -73,10 +76,21 @@ def parse_plan(response: dict) -> Optional[dict]:
 
 def generate(days: int, minutes: int, video_url: str = "", videos: Optional[list] = None,
              key: str = "") -> Optional[dict]:
-    model = os.getenv("GEMINI_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
-    request = urllib.request.Request(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-        data=json.dumps(request_body(prompt(days, minutes, videos), video_url)).encode(),
-        headers={"Content-Type": "application/json", "x-goog-api-key": key or api_key()}, method="POST")
-    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-        return parse_plan(json.loads(response.read(2_000_000)))
+    """기본 모델이 붐비면(500·503) 다른 Flash 모델로 넘어간다. 모두 합쳐 TIMEOUT을 넘기지 않는다."""
+    body = json.dumps(request_body(prompt(days, minutes, videos), video_url)).encode()
+    first = os.getenv("GEMINI_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
+    models = [first] + [m for m in FALLBACK_MODELS if m != first]
+    deadline = time.monotonic() + TIMEOUT
+    for index, model in enumerate(models):
+        request = urllib.request.Request(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+            data=body, headers={"Content-Type": "application/json", "x-goog-api-key": key or api_key()},
+            method="POST")
+        try:
+            with urllib.request.urlopen(request, timeout=max(1, deadline - time.monotonic())) as response:
+                return parse_plan(json.loads(response.read(2_000_000)))
+        except urllib.error.HTTPError as error:
+            busy = error.code in (500, 503) or (index > 0 and error.code == 404)
+            if not busy or index == len(models) - 1 or deadline - time.monotonic() < 20:
+                raise
+    return None
