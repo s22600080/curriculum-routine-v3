@@ -24,6 +24,7 @@ from psycopg.types.json import Json
 import push
 import relational as R
 import vault
+import tutor
 import youtube
 from pydantic import BaseModel, Field
 
@@ -676,6 +677,59 @@ def youtube_info(url: str, user_id=Depends(current_user_id)):
     if not info:
         raise HTTPException(404, "이 링크는 읽지 못했어요. 영상 하나는 유튜브가 막는 일이 많아요. 영상 설명의 챕터 목록을 복사해 단원 목록에 붙여 넣거나, 재생목록 주소를 넣어 주세요.")
     return info
+
+
+DRAFT_PER_USER = 5      # 한 시간에 한 사람이 만들 수 있는 초안 수 (API 비용 보호)
+DRAFT_PER_HOUR = 40     # 서비스 전체
+
+
+class DraftRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=500)
+    days: int = Field(ge=1, le=1100)
+    minutes: int = Field(ge=10, le=1_000_000)
+
+
+def count_draft(user_id) -> None:
+    """로그인 시도 표를 함께 쓴다(스키마 변경 없음). ip를 비워 로그인 제한과 섞이지 않게 한다."""
+    key = f"draft:{user_id}"
+    with connect() as conn:
+        with conn.transaction():
+            row = conn.execute(
+                "SELECT count(*) FILTER (WHERE username = %s) AS mine, count(*) AS everyone FROM login_attempts "
+                "WHERE username LIKE 'draft:%%' AND failed_at > now() - make_interval(mins => 60)", (key,)).fetchone()
+            if row["mine"] >= DRAFT_PER_USER or row["everyone"] >= DRAFT_PER_HOUR:
+                raise HTTPException(429, "커리큘럼 만들기를 너무 많이 눌렀어요. 한 시간 뒤에 다시 해 주세요.")
+            conn.execute("INSERT INTO login_attempts (username, ip) VALUES (%s, '')", (key,))
+
+
+@app.post("/api/v1/curriculum/draft")
+def curriculum_draft(body: DraftRequest, user_id=Depends(current_user_id)):
+    link = youtube.parse_link(body.url)
+    if not link:
+        raise HTTPException(400, "유튜브 영상이나 재생목록 주소를 넣어 주세요.")
+    if not tutor.api_key():
+        raise HTTPException(503, "AI 커리큘럼은 아직 설정 전이에요.")
+    failed = HTTPException(502, "AI가 이 강의로 커리큘럼을 만들지 못했어요.")
+    videos, video_url = None, ""
+    if link[0] == "list":
+        try:
+            info = youtube.fetch(*link)
+        except OSError:
+            info = None
+        if not info:
+            raise failed
+        videos = info["videos"]
+    else:
+        video_url = "https://www.youtube.com/watch?v=" + link[1]
+    count_draft(user_id)
+    try:
+        plan = tutor.generate(body.days, body.minutes, video_url, videos)
+    except (OSError, ValueError) as error:
+        logger.warning("curriculum draft failed: %s %s", type(error).__name__, getattr(error, "code", ""))
+        plan = None
+    if not plan:
+        raise failed
+    return plan
 
 
 @app.get("/health")

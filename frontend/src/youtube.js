@@ -30,3 +30,15 @@ export function unitLines(info){
   if(found.length)return fromChapters(found,info.seconds);
   return [`${info.title.slice(0,56)} ${round(info.seconds)}분`];
 }
+
+// AI가 만든 단계별 계획을 "제목 30분" 단원 목록으로 바꾼다.
+export function planLines(plan){
+  return plan.stages.flatMap((s,i)=>s.items.map(x=>`${i+1}단계 ${x.kind} · ${x.title} ${x.minutes}분`));
+}
+// 목표일까지 하루 평균 몇 분이 필요한지와 단계별 목표.
+export function planSummary(plan,days,available){
+  const total=plan.stages.reduce((a,s)=>a+s.items.reduce((b,x)=>b+x.minutes,0),0);
+  const goals=plan.stages.map((s,i)=>`${i+1}단계: ${s.goal}`).join('\n');
+  const head=`${days}일 동안 모두 ${total}분, 하루 평균 ${Math.ceil(total/days)}분이에요.`;
+  return head+(total>available?` 지금 정한 시간보다 ${total-available}분 많아요. 목표일을 미루거나 하루 시간을 늘려 주세요.`:'')+'\n'+goals;
+}
