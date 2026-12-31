@@ -741,7 +741,9 @@ def curriculum_draft(body: DraftRequest, user_id=Depends(current_user_id),
             raise HTTPException(429, "Gemini 사용 한도를 다 썼어요. 나중에 다시 해 주세요.")
         if own and code in (400, 401, 403):
             raise HTTPException(502, "넣은 Gemini 키로 요청하지 못했어요. 키를 확인해 주세요.")
-        plan = None
+        # 원인을 화면에서 바로 알 수 있게 오류 번호만 덧붙인다.
+        reason = f"Gemini 오류 {code}" if code else "시간 초과" if "Timeout" in type(error).__name__ else "연결 실패"
+        raise HTTPException(502, f"{failed.detail} ({reason})")
     if not plan:
         raise failed
     return plan
