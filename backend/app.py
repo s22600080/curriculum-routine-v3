@@ -24,6 +24,7 @@ from psycopg.types.json import Json
 import push
 import relational as R
 import vault
+import youtube
 from pydantic import BaseModel, Field
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/curriculum_routine")
@@ -660,6 +661,21 @@ async def vault_cors(request: Request, call_next):
     if request.url.path == "/api/v1/vault":
         response.headers.update({**vault.CORS, "Cache-Control": "no-store"})
     return response
+
+
+@app.get("/api/v1/youtube")
+def youtube_info(url: str, user_id=Depends(current_user_id)):
+    link = youtube.parse_link(url[:500])
+    if not link:
+        raise HTTPException(400, "유튜브 영상이나 재생목록 주소를 넣어 주세요.")
+    try:
+        info = youtube.fetch(*link)
+    except OSError:
+        logger.warning("youtube fetch failed", exc_info=True)
+        info = None
+    if not info:
+        raise HTTPException(404, "이 링크는 읽지 못했어요. 영상 설명의 챕터 목록을 복사해 단원 목록에 붙여 넣어 주세요.")
+    return info
 
 
 @app.get("/health")
