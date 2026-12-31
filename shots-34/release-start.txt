@@ -1,0 +1,7 @@
+Starting: Intent { cmp=app.curriculum.routine/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: app.curriculum.routine/.MainActivity
+TotalTime: 1314
+WaitTime: 1349
+Complete
