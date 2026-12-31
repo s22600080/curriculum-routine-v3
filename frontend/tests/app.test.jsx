@@ -111,13 +111,16 @@ describe("푸시 알림 설정", () => {
     return { subscription, pushManager, notification };
   }
 
-  function mockServer({ enabled = true, subscribeStatus = 201, subscribeMessage = "" } = {}) {
+  function mockServer({ enabled = true, subscribeStatus = 201, subscribeMessage = "", deleteStatus = 200 } = {}) {
     const calls = [];
     globalThis.fetch = async (url, init = {}) => {
       calls.push({ url, method: init.method || "GET", body: init.body ? JSON.parse(init.body) : null });
       if (url === "/api/v1/push/config") return { ok: true, json: async () => ({ enabled, public_key: enabled ? PUBLIC_KEY : null }) };
       if (url === "/api/v1/push/subscribe" && init.method === "POST") {
         return { ok: subscribeStatus < 400, status: subscribeStatus, json: async () => (subscribeMessage ? { message: subscribeMessage } : {}) };
+      }
+      if (url === "/api/v1/push/subscribe" && init.method === "DELETE") {
+        return { ok: deleteStatus < 400, status: deleteStatus, json: async () => ({ message: "서버에서 구독을 해지하지 못했어요." }) };
       }
       return { ok: true, json: async () => ({}) };
     };
@@ -201,6 +204,20 @@ describe("푸시 알림 설정", () => {
     expect(await screen.findByText("알림을 받는 기기는 5대까지예요.")).toBeTruthy();
     expect(subscription.unsubscribe).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "이 기기에서 알림 켜기" })).toBeTruthy();
+  });
+
+
+  it("서버 해지가 실패하면 브라우저 구독을 유지하고 실패를 알린다", async () => {
+    const { subscription, pushManager } = stubBrowser({ existing: true });
+    mockServer({ deleteStatus: 503 });
+    const user = userEvent.setup();
+    render(<PushSettings />);
+
+    await user.click(await screen.findByRole("button", { name: "이 기기에서 알림 끄기" }));
+
+    expect(await screen.findByText("서버에서 구독을 해지하지 못했어요.")).toBeTruthy();
+    expect(subscription.unsubscribe).not.toHaveBeenCalled();
+    expect(await pushManager.getSubscription()).toBe(subscription);
   });
 
   it("알림 끄기: 서버에서 구독을 지우고 브라우저 구독도 해지한다", async () => {
