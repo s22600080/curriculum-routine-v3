@@ -6,7 +6,7 @@ import urllib.request
 from typing import Optional
 
 DEFAULT_MODEL = "gemini-3.8-flash"
-TIMEOUT = 55
+TIMEOUT = 280
 MAX_ITEMS = 120
 
 
@@ -33,9 +33,10 @@ def prompt(days: int, minutes: int, videos: Optional[list] = None) -> str:
 
 
 def request_body(text: str, video_url: str = "") -> dict:
-    parts: list = [{"file_data": {"file_uri": video_url}}] if video_url else []
+    # 강의는 화면 변화가 적어 5초에 한 장면만 본다. 기본(1초 1장)은 긴 강의에서 시간이 넘었다.
+    parts: list = [{"file_data": {"file_uri": video_url}, "videoMetadata": {"fps": 0.2}}] if video_url else []
     parts.append({"text": text})
-    config: dict = {"responseMimeType": "application/json"}
+    config: dict = {"responseMimeType": "application/json", "thinkingConfig": {"thinkingLevel": "low"}}
     if video_url:
         config["mediaResolution"] = "MEDIA_RESOLUTION_LOW"
     return {"contents": [{"parts": parts}], "generationConfig": config}

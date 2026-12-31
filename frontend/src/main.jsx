@@ -1123,6 +1123,7 @@ import './styles.css';
           {isCourse&&<Field label="목표일 (언제까지 끝낼까요?)" id="entity-end"><input id="entity-end" name="end" type="date" max={LAST_DAY} required min={edit?undefined:today} defaultValue={edit?.end||addDays(today,30)} className={inputClass}/></Field>}
           {isCourse&&!edit&&<>
             <Field label="유튜브 링크 (선택)" id="entity-video" hint="목표일을 고른 뒤 강의 주소를 넣고 누르면, 강의 내용에 맞춰 단계·실습·확인을 짜고 그날까지 나눠요."><div className="flex gap-2 [&>button]:shrink-0 [&>button]:whitespace-nowrap"><input id="entity-video" name="video" type="url" placeholder="https://youtu.be/..." className={inputClass}/><Button type="button" disabled={loading} onClick={e=>loadVideo(e.currentTarget.form)}>{loading?'짜는 중…':'커리큘럼 짜기'}</Button></div></Field>
+            {loading&&<p role="status" className="text-xs leading-5 text-muted">AI가 강의를 보고 있어요. 긴 강의는 몇 분 걸릴 수 있어요. 창을 닫지 마세요.</p>}
             <details className="rounded-lg border border-line p-3 text-xs leading-5"><summary className="cursor-pointer">내 Gemini 키 쓰기 (선택){ownKey?' · 사용 중':''}</summary>
               <p className="my-2 text-muted">비워 두면 기본 키를 써요. 넣으면 내 사용량에서 차감돼요. 키는 이 브라우저에만 남고(로그아웃하면 지워져요), 요청할 때만 서버를 거쳐 Google로 보내요.</p>
               <input type="password" autoComplete="off" aria-label="내 Gemini API 키" value={ownKey} onChange={e=>keepKey(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault();}} placeholder="API 키 붙여 넣기" className={inputClass}/>
