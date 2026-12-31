@@ -337,7 +337,10 @@ import './styles.css';
       }
       async function turnOff(){
         setBusy(true);setMsg('');
-        try{await disablePush({authHeaders});setMsg('이 기기의 알림을 껐어요.');}
+        try{
+          const result=await disablePush({authHeaders});
+          setMsg(result.ok?'이 기기의 알림을 껐어요.':(result.message||'알림을 끄지 못했어요. 잠시 뒤 다시 시도해 주세요.'));
+        }catch(e){setMsg('알림을 끄지 못했어요. 잠시 뒤 다시 시도해 주세요.');}
         finally{setBusy(false);refresh();}
       }
       async function sendTest(){
